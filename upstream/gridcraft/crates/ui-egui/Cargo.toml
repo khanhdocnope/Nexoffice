@@ -29,7 +29,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
 image = { workspace = true }
-skrifa = { workspace = true }
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
 unicode-bidi = "=0.3.18"
 web-time = { workspace = true }
 

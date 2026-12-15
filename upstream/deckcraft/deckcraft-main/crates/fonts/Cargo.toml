@@ -15,7 +15,7 @@ craft = { workspace = true, features = ["platform"] }
 craft = { workspace = true, features = ["font-catalog"] }
 kurbo = { workspace = true }
 skrifa = { workspace = true }
-harfrust = { workspace = true }
+harfrust = "0.13"
 unicode-bidi = { workspace = true }
 log = { workspace = true }
 # Last-resort face only (Ubuntu Light); no UI code.

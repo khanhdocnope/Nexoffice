@@ -15,4 +15,4 @@ deckcraft-model = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
-zip = { workspace = true }
+zip = { version = "3", default-features = false, features = ["deflate"] }

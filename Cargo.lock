@@ -273,6 +273,9 @@ name = "arbitrary"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
+dependencies = [
+ "derive_arbitrary",
+]
 
 [[package]]
 name = "arboard"
@@ -1720,7 +1723,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
- "zip",
+ "zip 9.9.0",
 ]
 
 [[package]]
@@ -2899,7 +2902,7 @@ dependencies = [
  "verifysign",
  "winreg",
  "winsafe",
- "zip",
+ "zip 9.9.0",
 ]
 
 [[package]]
@@ -3050,7 +3053,7 @@ source = "git+https://github.com/storytold/craft-libs?rev=823197fcff9ec689f6e09a
 dependencies = [
  "flate2",
  "thiserror 2.0.21",
- "zip",
+ "zip 9.9.0",
 ]
 
 [[package]]
@@ -3257,7 +3260,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "unicode-properties",
- "zip",
+ "zip 3.0.0",
 ]
 
 [[package]]
@@ -3266,7 +3269,7 @@ version = "0.23.1"
 dependencies = [
  "craft",
  "epaint_default_fonts",
- "harfrust 0.15.0",
+ "harfrust 0.13.3",
  "kurbo 0.13.1",
  "log",
  "skrifa 0.47.0",
@@ -3281,7 +3284,7 @@ dependencies = [
  "craft-rtf",
  "deckcraft-model",
  "serde_json",
- "zip",
+ "zip 3.0.0",
 ]
 
 [[package]]
@@ -3378,10 +3381,10 @@ dependencies = [
  "deckcraft-geom",
  "deckcraft-model",
  "image",
- "quick-xml 0.42.0",
+ "quick-xml 0.41.0",
  "serde_json",
  "thiserror 2.0.21",
- "zip",
+ "zip 3.0.0",
 ]
 
 [[package]]
@@ -3465,6 +3468,17 @@ name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
+
+[[package]]
+name = "derive_arbitrary"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1b034bd7d5f032402a2479444dcc6f74e36a03f31854d41680fb240ef682a1ac"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "des"
@@ -4780,7 +4794,7 @@ dependencies = [
  "thiserror 2.0.21",
  "unicode-segmentation",
  "web-time",
- "zip",
+ "zip 9.9.0",
 ]
 
 [[package]]
@@ -4853,7 +4867,7 @@ dependencies = [
  "craft-stream-codecs",
  "harfrust 0.12.0",
  "sha2 0.11.3",
- "skrifa 0.47.0",
+ "skrifa 0.44.0",
  "unicode-bidi",
 ]
 
@@ -4893,7 +4907,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
- "skrifa 0.47.0",
+ "skrifa 0.44.0",
  "sys-locale",
  "toml",
  "unicode-bidi",
@@ -4924,7 +4938,7 @@ dependencies = [
  "quick-xml 0.42.0",
  "sha2 0.11.3",
  "thiserror 2.0.21",
- "zip",
+ "zip 9.9.0",
 ]
 
 [[package]]
@@ -12024,11 +12038,11 @@ dependencies = [
  "craft-tiff",
  "craft-xml",
  "png 0.18.1",
- "quick-xml 0.42.0",
+ "quick-xml 0.41.0",
  "rayon",
  "serde",
  "serde_json",
- "zip",
+ "zip 3.0.0",
 ]
 
 [[package]]
@@ -12478,6 +12492,20 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "zip"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12598812502ed0105f607f941c386f43d441e00148fce9dec3ca5ffb0bde9308"
+dependencies = [
+ "arbitrary",
+ "crc32fast",
+ "flate2",
+ "indexmap",
+ "memchr",
+ "zopfli",
 ]
 
 [[package]]
