@@ -88,8 +88,7 @@ pub(crate) fn pump(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost) {
                     continue;
                 };
                 let mut prompt = UnsavedChangesDialog::new(closing.scope, doc.title())
-                    .remaining(closing.guard.remaining())
-                    .note(tl!("Your changes will be lost if you don't save them."));
+                    .remaining(closing.guard.remaining());
                 if let Some(reason) = closing.reason.take() {
                     prompt = prompt.reason(reason);
                 }

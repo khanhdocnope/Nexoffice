@@ -1,7 +1,7 @@
 //! Dialog requests, hosted forms and typed dialog lifecycles for the main window.
 
 use craft::automation::{dialogs as automation, protocol::Params};
-use craft::ui::dialog::{DialogHost, DialogId, DialogResult, StackDialog, UnsavedChangesDialog};
+use craft::ui::dialog::{DialogHost, DialogId, DialogResult, StackDialog};
 use craft::ui::patterns::form_dialogs::{HostedAbout, HostedListManager, HostedParamDialog, ParamResult};
 use craft::ui::runtime::env::{Label, WindowKey};
 use craft::ui::shell::WindowDialogs;
