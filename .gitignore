@@ -1,0 +1,12 @@
+# Rust / Cargo
+/target/
+target/
+**/*.rs.bk
+*.pdb
+
+# Large upstream archives (already extracted under upstream/)
+upstream/*.zip
+
+# OS / Editor
+.DS_Store
+Thumbs.db

@@ -1,0 +1,35 @@
+name: NexOffice CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  deps-guard:
+    name: Hang rao chong troi phu thuoc (T2.6)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Cargo.lock git rev drift
+        run: python3 scripts/check_deps_drift.py Cargo.lock
+
+  windows-check:
+    name: Windows MSVC Check, Fmt & Deny
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.95"
+          components: rustfmt, clippy
+      - name: Format check
+        run: cargo fmt --all -- --check
+      - name: Check metadata locked
+        run: cargo metadata --locked --format-version 1 > NUL
+      - name: Cargo check workspace
+        run: cargo check --workspace --locked
+      - name: License & advisory check
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses
