@@ -8,7 +8,7 @@ members = [
 
     # Các module upstream (được hợp nhất từ P2; bỏ apps/* khi gắn host ở P4)
     "upstream/gridcraft/crates/*",
-    "upstream/deckcraft/crates/*",
+    "upstream/deckcraft/deckcraft-main/crates/*",
     "upstream/wordcraft/crates/*",
     "upstream/pdfcraft/crates/*",
 ]
@@ -17,9 +17,11 @@ exclude = [
 ]
 
 [workspace.package]
+version = "0.23.1"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/nexoffice/nexoffice"
 
 [workspace.lints.rust]
 unsafe_code = "warn"
@@ -79,7 +81,209 @@ lopdf = { path = "upstream/pdfcraft/vendor/lopdf" }
 vello_common = { path = "upstream/pdfcraft/vendor/vello_common" }
 vello_cpu = { path = "upstream/pdfcraft/vendor/vello_cpu" }
 
-# 5. Thống nhất winprint.rs qua [patch] cho toàn workspace (T2.4)
-[patch."https://github.com/storytold/winprint.rs"]
-winprint = { git = "https://github.com/storytold/winprint.rs", rev = "96e4a323c54622a05e907c27cb90feb36fb380c7" }
-craft-winprint-gdi = { git = "https://github.com/storytold/winprint.rs", rev = "64e7afd4d1483512385012c340ecaaaf0f3beb7f" }
+# 5. winprint.rs đã thống nhất sẵn qua craft-libs rev 823197fcff9e (T2.4); không cần [patch] trùng nguồn
+# [patch."https://github.com/storytold/winprint.rs"]
+# winprint = { git = "https://github.com/storytold/winprint.rs", rev = "96e4a323c54622a05e907c27cb90feb36fb380c7" }
+# craft-winprint-gdi = { git = "https://github.com/storytold/winprint.rs", rev = "64e7afd4d1483512385012c340ecaaaf0f3beb7f" }
+
+[workspace.dependencies]
+aes = "0.9"
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
+base64 = "0.23"
+brotli-decompressor = "5"
+cfb = "0.15"
+chardetng = "1"
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+craft = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-audio = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", default-features = false, features = ["opus-decode"] }
+craft-automation = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-behavior = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-cfb = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-cms = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-codepage = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-control = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-csv = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-deckcraft-format = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-doc-binary = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-docpath = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-docx = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-drawingml = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-flow = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-font-catalog = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-font-store = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-fonts-build = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-gridcraft-format = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-host = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-html = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["flow"] }
+craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-image-codecs = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-jpeg = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-jsonrpc = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-keymap = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-latex = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-markdown = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-math = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-mcp-server = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-media = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", default-features = false }
+craft-menu = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-metafile = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-mime = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["detect"] }
+craft-nightly = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-odf = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["text"] }
+craft-ods = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-offcrypto = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-opc = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0", features = ["write", "write-simple-text", "cos", "crypt", "filters", "fonts"] }
+craft-pptx = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-prc = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-print = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", features = ["ui"] }
+craft-quit = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["doc"] }
+craft-sheet = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-ssip = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-stream-codecs = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-theme = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-tiff = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-ui = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-ui-test-kit = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-update = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["ui"] }
+craft-video = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", default-features = false, features = ["h264-decode", "hevc-decode", "vp9-decode", "av1-decode", "threads"] }
+craft-window = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", default-features = false, features = ["ui"] }
+craft-wordmodel = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-xls = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-xlsx = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-xml = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-zip = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+deckcraft-anim = { path = "upstream/deckcraft/deckcraft-main/crates/anim" }
+deckcraft-color = { path = "upstream/deckcraft/deckcraft-main/crates/color" }
+deckcraft-engine = { path = "upstream/deckcraft/deckcraft-main/crates/engine" }
+deckcraft-fonts = { path = "upstream/deckcraft/deckcraft-main/crates/fonts" }
+deckcraft-format = { path = "upstream/deckcraft/deckcraft-main/crates/format" }
+deckcraft-geom = { path = "upstream/deckcraft/deckcraft-main/crates/geom" }
+deckcraft-mcp = { path = "upstream/deckcraft/deckcraft-main/crates/mcp" }
+deckcraft-media = { path = "upstream/deckcraft/deckcraft-main/crates/media" }
+deckcraft-model = { path = "upstream/deckcraft/deckcraft-main/crates/model" }
+deckcraft-pdf = { path = "upstream/deckcraft/deckcraft-main/crates/pdf" }
+deckcraft-ppt = { path = "upstream/deckcraft/deckcraft-main/crates/ppt" }
+deckcraft-pptx = { path = "upstream/deckcraft/deckcraft-main/crates/pptx" }
+deckcraft-render = { path = "upstream/deckcraft/deckcraft-main/crates/render" }
+deckcraft-text = { path = "upstream/deckcraft/deckcraft-main/crates/text" }
+deckcraft-ui-egui = { path = "upstream/deckcraft/deckcraft-main/crates/ui-egui" }
+edit-session = { path = "upstream/pdfcraft/vendor/edit-session", version = "=0.1.0-alpha.2" }
+eframe = { version = "0.37", default-features = false }
+egui = "0.37"
+egui_extras = { version = "0.37", default-features = false, features = ["svg"] }
+egui_kittest = "0.37"
+encoding_rs = "0.8"
+epaint_default_fonts = "0.37"
+fax = "0.2.7"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+getrandom = "0.3"
+gridcraft-calc = { path = "upstream/gridcraft/crates/calc" }
+gridcraft-chart = { path = "upstream/gridcraft/crates/chart" }
+gridcraft-core = { path = "upstream/gridcraft/crates/core" }
+gridcraft-dax = { path = "upstream/gridcraft/crates/dax" }
+gridcraft-engine = { path = "upstream/gridcraft/crates/engine" }
+gridcraft-formula = { path = "upstream/gridcraft/crates/formula" }
+gridcraft-functions = { path = "upstream/gridcraft/crates/functions" }
+gridcraft-math = { path = "upstream/gridcraft/crates/math" }
+gridcraft-mcp = { path = "upstream/gridcraft/crates/mcp" }
+gridcraft-model = { path = "upstream/gridcraft/crates/model" }
+gridcraft-numfmt = { path = "upstream/gridcraft/crates/numfmt" }
+gridcraft-pdf = { path = "upstream/gridcraft/crates/pdf" }
+gridcraft-sandbox = { path = "upstream/gridcraft/crates/sandbox" }
+gridcraft-ui-egui = { path = "upstream/gridcraft/crates/ui-egui" }
+gridcraft-xlsx = { path = "upstream/gridcraft/crates/xlsx" }
+harfrust = "0.15"
+hayro = "0.7.1"
+hayro-ccitt = "0.3"
+hayro-jbig2 = "0.3"
+hayro-syntax = "0.7.2"
+hmac = "0.13"
+i_overlay = "9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "tiff", "bmp"] }
+kurbo = { version = "0.13", features = ["serde"] }
+libc = "0.2"
+log = "0.4"
+lopdf = "0.45"
+miniz_oxide = { version = "0.9", features = ["with-alloc"] }
+pdfcraft-a11y = { path = "upstream/pdfcraft/crates/a11y", version = "0.23.1" }
+pdfcraft-annot = { path = "upstream/pdfcraft/crates/annot", version = "0.23.1" }
+pdfcraft-audit = { path = "upstream/pdfcraft/crates/audit", version = "0.23.1" }
+pdfcraft-automation = { path = "upstream/pdfcraft/crates/automation", version = "0.23.1", default-features = false }
+pdfcraft-compare = { path = "upstream/pdfcraft/crates/compare", version = "0.23.1" }
+pdfcraft-content = { path = "upstream/pdfcraft/crates/content", version = "0.23.1" }
+pdfcraft-cos = { path = "upstream/pdfcraft/crates/cos", version = "0.23.1" }
+pdfcraft-create = { path = "upstream/pdfcraft/crates/create", version = "0.23.1" }
+pdfcraft-crypt = { path = "upstream/pdfcraft/crates/crypt", version = "0.23.1" }
+pdfcraft-edit = { path = "upstream/pdfcraft/crates/edit", version = "0.23.1" }
+pdfcraft-engine = { path = "upstream/pdfcraft/crates/engine", version = "0.23.1" }
+pdfcraft-export = { path = "upstream/pdfcraft/crates/export", version = "0.23.1" }
+pdfcraft-filters = { path = "upstream/pdfcraft/crates/filters", version = "0.23.1" }
+pdfcraft-fonts = { path = "upstream/pdfcraft/crates/fonts", version = "0.23.1" }
+pdfcraft-forms = { path = "upstream/pdfcraft/crates/forms", version = "0.23.1" }
+pdfcraft-geom = { path = "upstream/pdfcraft/crates/geom", version = "0.23.1" }
+pdfcraft-js = { path = "upstream/pdfcraft/crates/js", version = "0.23.1" }
+pdfcraft-measure = { path = "upstream/pdfcraft/crates/measure", version = "0.23.1" }
+pdfcraft-model = { path = "upstream/pdfcraft/crates/model", version = "0.23.1" }
+pdfcraft-ocr = { path = "upstream/pdfcraft/crates/ocr", version = "0.23.1" }
+pdfcraft-optimize = { path = "upstream/pdfcraft/crates/optimize", version = "0.23.1" }
+pdfcraft-oracle = { path = "upstream/pdfcraft/crates/oracle", version = "0.23.1" }
+pdfcraft-organize = { path = "upstream/pdfcraft/crates/organize", version = "0.23.1" }
+pdfcraft-platform = { path = "upstream/pdfcraft/crates/platform", version = "0.23.1" }
+pdfcraft-prc = { package = "craft-prc", git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+pdfcraft-prc-render = { path = "upstream/pdfcraft/crates/prc-render", version = "0.23.1" }
+pdfcraft-preflight = { path = "upstream/pdfcraft/crates/preflight", version = "0.23.1" }
+pdfcraft-print = { path = "upstream/pdfcraft/crates/print", version = "0.23.1" }
+pdfcraft-redact = { path = "upstream/pdfcraft/crates/redact", version = "0.23.1" }
+pdfcraft-render = { path = "upstream/pdfcraft/crates/render", version = "0.23.1" }
+pdfcraft-sign = { path = "upstream/pdfcraft/crates/sign", version = "0.23.1" }
+pdfcraft-testkit = { path = "upstream/pdfcraft/crates/testkit", version = "0.23.1" }
+pdfcraft-ui-egui = { path = "upstream/pdfcraft/crates/ui-egui", version = "0.23.1" }
+pdfcraft-xfa = { path = "upstream/pdfcraft/crates/xfa", version = "0.23.1" }
+pdfcraft-xfdf = { path = "upstream/pdfcraft/crates/xfdf", version = "0.23.1" }
+proptest = "1"
+quick-xml = "0.42"
+ratex-font = "=0.1.14"
+ratex-layout = "=0.1.14"
+ratex-parser = "=0.1.14"
+ratex-types = "=0.1.14"
+rayon = "1"
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf", "perf-dfa"] }
+regex-automata = { version = "0.4", default-features = false, features = ["std", "syntax", "meta", "nfa-pikevm", "unicode"] }
+rfd = "0.17"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha1 = "0.11"
+sha2 = "0.11"
+skrifa = { version = "0.47", features = ["std"] }
+sys-locale = { version = "0.3", features = ["js"] }
+thiserror = "2"
+unicode-bidi = "0.3"
+unicode-linebreak = "0.1"
+unicode-properties = { version = "0.1", features = ["general-category"] }
+unicode-script = "0.5"
+unicode-segmentation = "1"
+vello_common = { version = "0.2", default-features = false }
+vello_cpu = "0.2"
+web-time = "1.1.0"
+weezl = "0.2"
+wordcraft-control-key = { path = "upstream/wordcraft/crates/control-key" }
+wordcraft-doc = { path = "upstream/wordcraft/crates/doc" }
+wordcraft-docbin = { path = "upstream/wordcraft/crates/docbin" }
+wordcraft-docx = { path = "upstream/wordcraft/crates/docx" }
+wordcraft-engine = { path = "upstream/wordcraft/crates/engine" }
+wordcraft-fonts = { path = "upstream/wordcraft/crates/fonts" }
+wordcraft-formats = { path = "upstream/wordcraft/crates/formats" }
+wordcraft-geom = { path = "upstream/wordcraft/crates/geom" }
+wordcraft-layout = { path = "upstream/wordcraft/crates/layout" }
+wordcraft-mcp = { path = "upstream/wordcraft/crates/mcp" }
+wordcraft-pdf = { path = "upstream/wordcraft/crates/pdf" }
+wordcraft-proof = { package = "craft-proof", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+wordcraft-render = { path = "upstream/wordcraft/crates/render" }
+wordcraft-ui-egui = { path = "upstream/wordcraft/crates/ui-egui" }
+wordcraft-validate = { path = "upstream/wordcraft/crates/validate" }
+wordcraft-zotero = { path = "upstream/wordcraft/crates/zotero" }
+wuff = "0.2.9"
+zeroize = "1"
+zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
