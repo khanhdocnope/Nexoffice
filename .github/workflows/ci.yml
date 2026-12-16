@@ -47,6 +47,7 @@ jobs:
     name: Build ${{ matrix.app }}.exe (tam thoi)
     runs-on: windows-latest
     needs: windows-check
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -60,6 +61,11 @@ jobs:
         with:
           key: app-${{ matrix.app }}
       - name: Build release
+        env:
+          CARGO_BUILD_JOBS: 2
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_DEBUG: 0
+          CARGO_INCREMENTAL: 0
         run: cargo build --release --locked -p ${{ matrix.app }}
       - uses: actions/upload-artifact@v4
         with:
