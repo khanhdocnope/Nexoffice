@@ -14,7 +14,7 @@ use craft::ui::list::{List, ListRow, ThumbAspect};
 use craft::ui::patterns::panels::Inspector;
 use craft::ui::primitives::textures::TextureState;
 use craft::ui::runtime::focus::FocusRequest;
-use craft::ui::text::{RunWord, TextField, WordRun, WordState};
+use craft::ui::text::{RunWord, TextField, WordRange, WordRun, WordState};
 use egui::Rect;
 use pdfcraft_engine::ocr::{OcrPage, is_suspect};
 
@@ -74,7 +74,7 @@ pub(super) fn pages(app: &PdfCraftApp, ui: &mut egui::Ui, n: &mut Intents) {
             if suspects > 0 { row.detail(crate::i18n::fmt(tl!("{n} word(s) to review"), &[("n", &suspects.to_string())])) } else { row }
         });
     for event in out.events {
-        if let CollectionEvent::Selection(change) = event {
+        if let CollectionEvent::Selection { change, .. } = event {
             match change {
                 SelectionChange::Set(keys) => n.select_page = keys.last().copied().or(n.select_page),
                 SelectionChange::Toggle(key) => n.select_page = Some(key),
@@ -98,12 +98,13 @@ pub(super) fn text(app: &PdfCraftApp, ui: &mut egui::Ui, n: &mut Intents) {
         Text::new(tl!("OCR complete — no text recognized on this page.")).shade(Shade::Muted).role(TypeRole::Caption).show(ui);
         return;
     }
-    let words: Vec<RunWord<(usize, usize)>> = pg
+    let words: Vec<RunWord<WordKey>> = pg
         .words
         .iter()
         .enumerate()
         .map(|(wi, w)| {
             let key = (pg.page, wi);
+            let shown_key = WordKey(key.0, key.1);
             let state = if v.is_removed(key) {
                 WordState::Struck
             } else if v.is_corrected(key) {
@@ -111,15 +112,29 @@ pub(super) fn text(app: &PdfCraftApp, ui: &mut egui::Ui, n: &mut Intents) {
             } else {
                 WordState::Normal
             };
-            RunWord { key, text: w.text.clone(), state }
+            RunWord { key: shown_key, text: w.text.clone(), state }
         })
         .collect();
     // A long page scrolls inside the pane, as production capped it, so the inspector under it stays in view.
     Stack::new().scroll(craft::ui::contract::Scroll::vertical()).room_height(TEXT_ROOM).show(ui, |ui, _| {
-        if let Some(key) = WordRun::new(tl!("Recognized text"), &words, Bind::given(v.selected)).show(ui).picked {
-            n.select_word = Some(key);
+        if let Some(key) =
+            WordRun::new(tl!("Recognized text"), &words, Bind::given(v.selected.map(|(page, word)| WordRange::one(WordKey(page, word)))))
+                .show(ui)
+                .picked
+        {
+            n.select_word = Some((key.0, key.1));
         }
     });
+}
+
+/// A word of the recognized text by its page and its place on it: the run keys its words by something it can name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+struct WordKey(usize, usize);
+
+impl std::fmt::Display for WordKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}-{}", self.0, self.1)
+    }
 }
 
 /// The most the recognized text takes of the column, in points.

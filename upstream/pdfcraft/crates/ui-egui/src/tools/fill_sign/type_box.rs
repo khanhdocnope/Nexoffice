@@ -4,7 +4,9 @@ use std::ops::Range;
 
 use craft::behavior::kurbo::Point;
 use craft::pages::ui::PageBody;
-use craft::text::ui::editor::{CaretLine, EditKind, EditorEnd, HostLine, HostRun, TextEditor, TextEditorHost};
+use craft::text::ui::editor::{
+    CaretAffinity, CaretLine, EditKind, EditorEnd, HostLine, HostRun, TextEditor, TextEditorHost, TextReplacement, TextSelection,
+};
 use craft::ui::contract::{Bind, Props as _, Show as _};
 use craft::ui::runtime::focus::FocusRequest;
 use egui::{Color32, FontId, Pos2, Rect, Stroke, vec2};
@@ -72,11 +74,6 @@ impl TypeBoxHost<'_> {
         ends.iter().map(|b| self.width_of(line.get(..*b).unwrap_or(""))).collect()
     }
 
-    fn line_of(&self, offset: usize) -> usize {
-        let ranges = self.line_ranges();
-        ranges.iter().position(|r| offset <= r.end).unwrap_or(ranges.len().saturating_sub(1))
-    }
-
     /// The offset on line `line` nearest `x` (screen points from the origin).
     fn nearest(&self, line: usize, x: f32) -> usize {
         let ranges = self.line_ranges();
@@ -115,12 +112,13 @@ impl TextEditorHost for TypeBoxHost<'_> {
         self.text
     }
 
-    fn replace(&mut self, range: Range<usize>, text: &str, _kind: EditKind) -> Option<usize> {
+    fn replace(&mut self, range: Range<usize>, text: &str, _kind: EditKind) -> Option<TextReplacement> {
         let count = self.text.chars().count();
         let (start, end) = (range.start.min(count), range.end.clamp(range.start.min(count), count));
         let (a, b) = (self.byte_of(start), self.byte_of(end));
         self.text.replace_range(a..b, text);
-        Some(text.chars().count())
+        let caret = start + text.chars().count();
+        Some(TextReplacement::new(start..caret, TextSelection::caret_at(caret)))
     }
 
     fn hit(&mut self, at: Point) -> (usize, usize) {
@@ -130,8 +128,8 @@ impl TextEditorHost for TypeBoxHost<'_> {
         (self.nearest(line, at.x as f32 - self.origin.x), line)
     }
 
-    fn caret(&mut self, offset: usize, line: Option<usize>) -> Option<CaretLine> {
-        let line = line.unwrap_or_else(|| self.line_of(offset));
+    fn caret(&mut self, offset: usize, affinity: CaretAffinity) -> Option<CaretLine> {
+        let line = crate::caret_rows::affine_row(&self.line_ranges(), offset, affinity);
         let x = self.x_of(offset, line);
         let top = self.point(x, line);
         Some(CaretLine::new(top, Point::new(top.x, top.y + f64::from(self.line_height()))))
@@ -182,17 +180,19 @@ impl TextEditorHost for TypeBoxHost<'_> {
         self.line_ranges().get(line).cloned().unwrap_or(0..0)
     }
 
-    fn line_step(&mut self, offset: usize, lines: i32) -> usize {
-        let from = self.line_of(offset);
+    fn line_step(&mut self, offset: usize, affinity: CaretAffinity, lines: i32) -> (usize, CaretAffinity) {
+        let from = crate::caret_rows::affine_row(&self.line_ranges(), offset, affinity);
         let last = self.line_ranges().len().saturating_sub(1) as i64;
         let to = (from as i64 + i64::from(lines)).clamp(0, last) as usize;
         let x = self.x_of(offset, from);
-        self.nearest(to, x)
+        (self.nearest(to, x), CaretAffinity::Downstream)
     }
 
-    fn line_edge(&mut self, offset: usize, end: bool) -> usize {
-        let range = self.line_range(self.line_of(offset));
-        if end { range.end } else { range.start }
+    fn line_edge(&mut self, offset: usize, affinity: CaretAffinity, end: bool) -> (usize, CaretAffinity) {
+        let ranges = self.line_ranges();
+        let range = ranges.get(crate::caret_rows::affine_row(&ranges, offset, affinity)).cloned().unwrap_or(0..0);
+        let at = if end { range.end } else { range.start };
+        (at, crate::caret_rows::edge_affinity(&ranges, at, end))
     }
 }
 

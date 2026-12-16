@@ -11,10 +11,12 @@ use craft::behavior::hit::HitShape;
 use craft::behavior::kurbo::{Point, Rect as DocRect};
 use craft::behavior::press::PressPhase;
 use craft::behavior::{CancelReason, Cursor, CursorIcon, IconId};
-use craft::draw::ui::TransformBox;
+use craft::draw::ui::{BoxLook, TransformBox};
 use craft::pages::ui::{PageBody, PlacedPage};
 use craft::platform::clipboard::{BITMAP, ClipboardImage, TEXT};
-use craft::text::ui::editor::{CaretLine, EditKind, EditorEnd, HostLine, HostRun, TextEditor, TextEditorHost, TextSelection};
+use craft::text::ui::editor::{
+    CaretAffinity, CaretLine, EditKind, EditorEnd, HostLine, HostRun, TextEditor, TextEditorHost, TextReplacement, TextSelection,
+};
 use craft::theme::variant::Tone;
 use craft::ui::buttons::IconButton;
 use craft::ui::canvas::{CanvasTool, ToolAction, ToolContext, ToolPath, ToolPointer};
@@ -761,7 +763,7 @@ fn item_controls(
     let out = TransformBox::text_frame(tl!("Added text frame"), Bind::given(state), doc_rect(&body.view, frame, applied))
         .rules(rules)
         .session_arrows(false)
-        .round_handles(true)
+        .look(BoxLook::Document)
         .show_at(ui, body.rect);
     if out.discard {
         session.content.selected = None;
@@ -861,11 +863,6 @@ impl AddedTextHost<'_> {
         let zoom = self.view.zoom as f32;
         if zoom > 0.0 { zoom } else { 1.0 }
     }
-
-    /// The row holding char `at`: a soft wrap belongs to the row it ends.
-    fn row_of(rows: &[(Range<usize>, Rect)], at: usize) -> usize {
-        rows.iter().position(|(r, _)| r.start <= at && at < r.end).or_else(|| rows.iter().rposition(|(r, _)| r.start <= at)).unwrap_or(0)
-    }
 }
 
 impl TextEditorHost for AddedTextHost<'_> {
@@ -873,7 +870,7 @@ impl TextEditorHost for AddedTextHost<'_> {
         &self.draft.text
     }
 
-    fn replace(&mut self, range: Range<usize>, text: &str, kind: EditKind) -> Option<usize> {
+    fn replace(&mut self, range: Range<usize>, text: &str, kind: EditKind) -> Option<TextReplacement> {
         let before = self.draft.text.clone();
         let start = byte_at(&before, range.start);
         let end = byte_at(&before, range.end).max(start);
@@ -885,7 +882,8 @@ impl TextEditorHost for AddedTextHost<'_> {
         self.draft.selection = Some(TextSelection::caret_at(range.start + text.chars().count()));
         let now = self.draft.typed();
         self.draft.history.record(kind, now);
-        Some(text.chars().count())
+        let end = range.start + text.chars().count();
+        Some(TextReplacement::new(range.start..end, TextSelection::caret_at(end)))
     }
 
     fn hit(&mut self, at: Point) -> (usize, usize) {
@@ -894,10 +892,12 @@ impl TextEditorHost for AddedTextHost<'_> {
         (cursor.index.0, galley.layout_from_cursor(cursor).row)
     }
 
-    fn caret(&mut self, offset: usize, line: Option<usize>) -> Option<CaretLine> {
+    fn caret(&mut self, offset: usize, affinity: CaretAffinity) -> Option<CaretLine> {
         let galley = self.galley();
+        let ranges: Vec<Range<usize>> = rows_of(&galley).into_iter().map(|(range, _)| range).collect();
+        let line = crate::caret_rows::affine_row(&ranges, offset, affinity);
         let mut cursor = egui::text::CCursor::new(offset);
-        if line.is_some_and(|line| galley.layout_from_cursor(cursor).row != line) {
+        if galley.layout_from_cursor(cursor).row != line {
             cursor.prefer_next_row = !cursor.prefer_next_row;
         }
         let r = galley.pos_from_cursor(cursor);
@@ -964,25 +964,27 @@ impl TextEditorHost for AddedTextHost<'_> {
         rows_of(&galley).into_iter().nth(line).map_or(0..0, |(range, _)| range)
     }
 
-    fn line_step(&mut self, offset: usize, lines: i32) -> usize {
+    fn line_step(&mut self, offset: usize, affinity: CaretAffinity, lines: i32) -> (usize, CaretAffinity) {
         let galley = self.galley();
         let rows = rows_of(&galley);
-        let current = Self::row_of(&rows, offset);
+        let ranges: Vec<Range<usize>> = rows.iter().map(|(range, _)| range.clone()).collect();
+        let current = crate::caret_rows::affine_row(&ranges, offset, affinity);
         let last = rows.len().saturating_sub(1);
         let target = (current as i64 + i64::from(lines)).clamp(0, last as i64) as usize;
         if target == current {
             // Up from the first row goes to the text's start, down from the last to its end.
-            return if lines < 0 { 0 } else { self.draft.text.chars().count() };
+            return (if lines < 0 { 0 } else { self.draft.text.chars().count() }, CaretAffinity::Downstream);
         }
         let x = galley.pos_from_cursor(egui::text::CCursor::new(offset)).min.x;
         let y = rows.get(target).map_or(0.0, |(_, rect)| rect.center().y);
-        galley.cursor_from_pos(egui::vec2(x, y)).index.0
+        (galley.cursor_from_pos(egui::vec2(x, y)).index.0, CaretAffinity::Downstream)
     }
 
-    fn line_edge(&mut self, offset: usize, end: bool) -> usize {
+    fn line_edge(&mut self, offset: usize, affinity: CaretAffinity, end: bool) -> (usize, CaretAffinity) {
         let galley = self.galley();
-        let rows = rows_of(&galley);
-        rows.get(Self::row_of(&rows, offset)).map_or(0, |(range, _)| if end { range.end } else { range.start })
+        let ranges: Vec<Range<usize>> = rows_of(&galley).into_iter().map(|(range, _)| range).collect();
+        let at = ranges.get(crate::caret_rows::affine_row(&ranges, offset, affinity)).map_or(0, |range| if end { range.end } else { range.start });
+        (at, crate::caret_rows::edge_affinity(&ranges, at, end))
     }
 }
 

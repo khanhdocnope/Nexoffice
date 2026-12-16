@@ -5,6 +5,7 @@
 //! clamps and refusals a value needs live in `PdfCraftApp::apply_settings`, so a hostile
 //! `config.toml` and a hostile legacy file reach the same code.
 
+use craft::settings::migrate::LegacyInput;
 use craft::settings::{LegacyFile, SectionError, Settings};
 use craft::theme::{ModeChoice, MotionChoice};
 use craft::ui::contract::ColumnLayout;
@@ -173,7 +174,7 @@ impl Signature {
         if self.pad_coordinates != Some(true)
             && !is_nightly()
             && [&slots.signature, &slots.initials].into_iter().any(|s| matches!(s, Some(craft::review::SavedSignature::Drawn(_))))
-            && let Some((previous, _, _)) = craft::settings::migrate::import_legacy(&craft::settings::DiskFiles, &legacy_files())
+            && let Some((previous, _, _)) = craft::settings::migrate::import_legacy(&craft::settings::DiskFiles, &legacy_files(), &mut Vec::new())
             && let Some(source) = previous.signature.signatures
         {
             let mut repaired = slots;
@@ -411,7 +412,10 @@ pub fn legacy_files_in(folders: &[PathBuf]) -> Vec<LegacyFile<PdfCraftSettings>>
         .iter()
         .flat_map(|folder| {
             let path = folder.join("app.ron");
-            [LegacyFile { path: path.clone(), parse: parse_app_ron_pdfcraft }, LegacyFile { path, parse: parse_app_ron_printcraft }]
+            [
+                LegacyFile { paths: vec![path.clone()], parse: parse_app_ron_pdfcraft },
+                LegacyFile { paths: vec![path], parse: parse_app_ron_printcraft },
+            ]
         })
         .collect()
 }
@@ -419,13 +423,22 @@ pub fn legacy_files_in(folders: &[PathBuf]) -> Vec<LegacyFile<PdfCraftSettings>>
 type Parsed = Result<(PdfCraftSettings, Vec<SectionError>), String>;
 
 /// An `app.ron` written by PdfCraft: the JSON string under `pdfcraft`.
-fn parse_app_ron_pdfcraft(bytes: &[u8]) -> Parsed {
-    parse_app_ron(bytes, "pdfcraft")
+fn parse_app_ron_pdfcraft(inputs: &[LegacyInput<'_>]) -> Parsed {
+    first_slot(inputs, |bytes| parse_app_ron(bytes, "pdfcraft"))
 }
 
 /// An `app.ron` written by PrintCraft, PdfCraft's former name: the JSON string under `printcraft`.
-fn parse_app_ron_printcraft(bytes: &[u8]) -> Parsed {
-    parse_app_ron(bytes, "printcraft")
+fn parse_app_ron_printcraft(inputs: &[LegacyInput<'_>]) -> Parsed {
+    first_slot(inputs, |bytes| parse_app_ron(bytes, "printcraft"))
+}
+
+/// Parses the file in the first slot, the only one these entries name: a missing or unreadable file is no import.
+fn first_slot(inputs: &[LegacyInput<'_>], parse: fn(&[u8]) -> Parsed) -> Parsed {
+    match inputs.first() {
+        Some(Ok(Some(bytes))) => parse(bytes),
+        Some(Ok(None)) | None => Err("no legacy file".into()),
+        Some(Err(error)) => Err(error.to_string()),
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]

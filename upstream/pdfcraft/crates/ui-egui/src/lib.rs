@@ -36,6 +36,7 @@ macro_rules! tl_ctx {
     };
 }
 pub mod canvas;
+mod caret_rows;
 mod chrome;
 pub use combine_ui::{CombineView, Lock as CombineLock, SortKey};
 mod commands;

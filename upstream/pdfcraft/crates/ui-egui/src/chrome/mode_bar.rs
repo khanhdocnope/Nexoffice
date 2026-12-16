@@ -89,7 +89,7 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 let out = strip
                     .show_items(ui, &ModeTabs, &mut |key, _| Tab::new(tl!(MODES[*key % MODES.len()].1)).text_role(craft::theme::TypeRole::Label));
                 for event in out.response.events {
-                    if let CollectionEvent::Selection(SelectionChange::Set(keys)) = event
+                    if let CollectionEvent::Selection { change: SelectionChange::Set(keys), .. } = event
                         && let Some((mode, _)) = keys.last().and_then(|at| MODES.get(*at))
                     {
                         app.switch_mode(ui.ctx(), *mode, true);
@@ -100,7 +100,16 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     if app.palette_open {
         let ctx = ui.ctx().clone();
         let entries = palette_entries(app, &ctx);
-        CommandPalette::new(tl!("Find tools and commands"), &entries, Bind::bound(&mut app.palette_open)).show(ui);
+        let index = {
+            let env = craft::ui::runtime::env::Env::of(ui);
+            let view = env.view();
+            craft::ui::menu::search::SearchIndex::new(
+                &view,
+                &entries,
+                &craft::ui::menu::search::Synonyms::of(&view.words::<craft::ui::menu::search::SearchWords>()),
+            )
+        };
+        CommandPalette::new(tl!("Find tools and commands"), &entries, &index, Bind::bound(&mut app.palette_open)).show(ui);
     }
 }
 
