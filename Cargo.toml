@@ -11,6 +11,12 @@ members = [
     "upstream/deckcraft/deckcraft-main/crates/*",
     "upstream/wordcraft/crates/*",
     "upstream/pdfcraft/crates/*",
+
+    # Bản tạm "chống cháy": 4 app upstream build riêng thành 4 file .exe (thay bằng host hợp nhất ở P4).
+    "upstream/gridcraft/apps/gridcraft",
+    "upstream/deckcraft/apps/deckcraft",
+    "upstream/wordcraft/apps/wordcraft",
+    "upstream/pdfcraft/apps/pdfcraft",
 ]
 exclude = [
     "upstream/pdfcraft/vendor",

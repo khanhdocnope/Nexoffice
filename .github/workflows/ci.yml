@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   deps-guard:
@@ -14,8 +15,18 @@ jobs:
       - name: Check Cargo.lock git rev drift
         run: python3 scripts/check_deps_drift.py Cargo.lock
 
+  license-check:
+    name: License check (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: License & advisory check
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses
+
   windows-check:
-    name: Windows MSVC Check, Fmt & Deny
+    name: Windows MSVC Check & Fmt
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,9 +38,31 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Check metadata locked
         run: cargo metadata --locked --format-version 1 > NUL
+      # 4 app .exe tam thoi build rieng o job `build-apps`: pdfcraft bat eframe/glow, con ba app kia
+      # thi khong, nen goi chung trong mot lan `--workspace` se lech chu ky `App::on_exit`.
       - name: Cargo check workspace
-        run: cargo check --workspace --locked
-      - name: License & advisory check
-        uses: EmbarkStudios/cargo-deny-action@v2
+        run: cargo check --workspace --locked --exclude gridcraft --exclude deckcraft --exclude wordcraft --exclude pdfcraft
+
+  build-apps:
+    name: Build ${{ matrix.app }}.exe (tam thoi)
+    runs-on: windows-latest
+    needs: windows-check
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [gridcraft, deckcraft, wordcraft, pdfcraft]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          command: check licenses
+          toolchain: "1.95"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app-${{ matrix.app }}
+      - name: Build release
+        run: cargo build --release --locked -p ${{ matrix.app }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-windows-x64
+          path: target/release/${{ matrix.app }}.exe
+          if-no-files-found: error
