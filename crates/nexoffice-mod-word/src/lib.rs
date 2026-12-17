@@ -3,11 +3,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use craft::dialogs::service::{FilePanels, FileService, Wake};
-use craft::host::Host;
+use craft::dialogs::service::{FilePanels, FileService};
+use craft::host::{Host, Wake};
 use craft::print::spool::Spool;
 use craft::settings::{Location, OpenOptions, SettingsStore, SharedSettings};
-use nexoffice_host::{NexDocumentModule, SaveOutcome};
+use nexoffice_host::{ModuleKind, NexDocumentModule, SaveOutcome};
 use wordcraft_engine::Session;
 use wordcraft_ui_egui::i18n::{self, Lang};
 use wordcraft_ui_egui::prefs::Prefs;
@@ -160,7 +160,10 @@ impl WordModule {
         config: WordConfig,
     ) -> Result<Self, String> {
         let mut module = Self::build_module(ctx, config, false);
-        module.app.open_file(path)?;
+        let path_text = path
+            .to_str()
+            .ok_or_else(|| "Đường dẫn tệp không phải UTF-8 hợp lệ".to_string())?;
+        module.app.open_file(path_text, None)?;
         module.sync_metadata();
         if module.path.is_none() {
             module.path = Some(path.to_path_buf());
@@ -332,8 +335,12 @@ impl Drop for WordModule {
 }
 
 impl NexDocumentModule for WordModule {
-    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
-        craft::ui::shell::embed::before_input(ctx, raw, &self.app.frame_input(ctx));
+    fn kind(&self) -> ModuleKind {
+        ModuleKind::Word
+    }
+
+    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw: &mut egui::RawInput) {
+        craft::ui::shell::embed::before_input(ctx, |out| self.app.frame_input(out));
     }
 
     fn logic(&mut self, ctx: &egui::Context) {
@@ -349,8 +356,8 @@ impl NexDocumentModule for WordModule {
         self.sync_metadata();
     }
 
-    fn title(&self) -> String {
-        self.title.clone()
+    fn title(&self) -> &str {
+        &self.title
     }
 
     fn file_path(&self) -> Option<&Path> {
@@ -374,10 +381,6 @@ impl NexDocumentModule for WordModule {
         self.app.is_picking_file()
     }
 
-    fn close_requested(&self) -> bool {
-        self.app.close_requested()
-    }
-
     fn needs_background_logic(&self) -> bool {
         true
     }
@@ -390,6 +393,8 @@ impl NexDocumentModule for WordModule {
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    use nexoffice_host::CloseDecision;
 
     use super::*;
 
@@ -476,7 +481,7 @@ mod tests {
         assert!(module.file_path().is_none());
         assert!(!module.title().is_empty());
         assert!(!module.save_pending());
-        assert!(!module.close_requested());
+        assert_eq!(module.request_close(), CloseDecision::Allow);
 
         // Saving an untitled clean document triggers Save As and stays Pending.
         assert!(matches!(module.save(&ctx), SaveOutcome::Pending));
