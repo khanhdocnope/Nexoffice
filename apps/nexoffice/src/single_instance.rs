@@ -327,6 +327,7 @@ mod win_pipe {
                     let spawned = std::thread::Builder::new()
                         .name("nexoffice-single-instance".to_string())
                         .spawn(move || {
+                            let pipe = pipe;
                             loop {
                                 // SAFETY: `pipe.0` là HANDLE named pipe hợp lệ.
                                 #[allow(unsafe_code)]

@@ -128,7 +128,7 @@ impl eframe::App for NexOfficeApp {
         self.host.render_ui_with_frame(ui, Some(frame));
     }
 
-    fn on_exit(&mut self) {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         let _ = self.host.save_session();
     }
 }
