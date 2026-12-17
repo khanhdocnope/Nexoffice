@@ -1,8 +1,53 @@
 //! Khung Host Shell Mức C cho NexOffice (P4).
 //! Không sử dụng unwrap/expect/panic trong mã non-test (Luật 13).
 
+pub mod persistence;
+
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::ptr::NonNull;
+
+pub use persistence::{SessionSnapshot, default_data_dir};
+
+/// Re-export `eframe::Frame` so module adapters (e.g. Sheet) can name the parent frame type
+/// without adding `eframe` to their own `Cargo.toml` / `Cargo.lock`.
+pub type HostFrame = eframe::Frame;
+
+thread_local! {
+    static CURRENT_FRAME: Cell<Option<NonNull<eframe::Frame>>> = const { Cell::new(None) };
+}
+
+struct FrameGuard(Option<NonNull<eframe::Frame>>);
+
+impl Drop for FrameGuard {
+    fn drop(&mut self) {
+        CURRENT_FRAME.with(|cell| cell.set(self.0));
+    }
+}
+
+/// Chạy `f` trong phạm vi có tay cầm `&eframe::Frame` của cửa sổ chính.
+/// Cho phép các hộp thoại hệ điều hành (`rfd::FileDialog::set_parent`, `FilePanels::pump_with`)
+/// gắn cửa sổ cha mà không cần giữ con trỏ vượt quá vòng đời frame hay thêm phụ thuộc vào `Cargo.lock`.
+pub fn scope_parent_frame<R>(frame: Option<&eframe::Frame>, f: impl FnOnce() -> R) -> R {
+    let next = frame.map(NonNull::from);
+    let prev = CURRENT_FRAME.with(|cell| cell.replace(next));
+    let _guard = FrameGuard(prev);
+    f()
+}
+
+/// Đọc `&eframe::Frame` hiện tại trên stack (khi đang ở trong lượt gọi từ `eframe::App`).
+pub fn with_parent_frame<R>(f: impl FnOnce(Option<&eframe::Frame>) -> R) -> R {
+    CURRENT_FRAME.with(|cell| {
+        let ptr = cell.get();
+        // SAFETY: `CURRENT_FRAME` chỉ được đặt bởi `scope_parent_frame` từ một `&eframe::Frame`
+        // đang sống trên stack và luôn được `FrameGuard::drop` khôi phục khi thoát scope.
+        // Bên trong `f` chỉ tạo tham chiếu bất biến `&eframe::Frame`, không bao giờ tạo `&mut`.
+        #[allow(unsafe_code)]
+        let frame_ref = ptr.map(|p| unsafe { p.as_ref() });
+        f(frame_ref)
+    })
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModuleKind {
@@ -10,6 +55,17 @@ pub enum ModuleKind {
     Deck,
     Word,
     Pdf,
+}
+
+impl ModuleKind {
+    pub fn new_label(self) -> &'static str {
+        match self {
+            Self::Sheet => "Bảng tính mới (.xlsx)",
+            Self::Deck => "Trình chiếu mới (.pptx)",
+            Self::Word => "Văn bản mới (.docx)",
+            Self::Pdf => "Tài liệu PDF mới (.pdf)",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -25,6 +81,9 @@ pub enum CloseDecision {
 pub type OpenerFn =
     Box<dyn Fn(&egui::Context, &Path) -> Result<Box<dyn NexDocumentModule>, String>>;
 
+/// Hàm tạo tài liệu trống mới (do app đăng ký cho từng `ModuleKind`).
+pub type BlankCreatorFn = Box<dyn Fn(&egui::Context) -> Result<Box<dyn NexDocumentModule>, String>>;
+
 /// Kết quả một lần lưu. `Pending`: đang chờ hộp thoại (Save As) của module; host theo dõi `save_pending`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SaveOutcome {
@@ -32,8 +91,12 @@ pub enum SaveOutcome {
     Pending,
     Failed(String),
 }
+
 /// Hộp thoại chọn tệp do app cung cấp (host không phụ thuộc `rfd`).
 pub type PickerFn = Box<dyn Fn() -> Option<PathBuf>>;
+
+/// Hộp thoại chọn tệp có truyền `&eframe::Frame` làm cửa sổ cha.
+pub type PickerWithFrameFn = Box<dyn Fn(Option<&eframe::Frame>) -> Option<PathBuf>>;
 
 /// Trait chuẩn để mỗi module (sheet, deck, word, pdf) gắn vào một egui::Context duy nhất.
 pub trait NexDocumentModule {
@@ -47,10 +110,32 @@ pub trait NexDocumentModule {
     fn save(&mut self, _ctx: &egui::Context) -> SaveOutcome {
         SaveOutcome::Failed("Module này chưa hỗ trợ lưu từ host".to_string())
     }
+    /// Lưu tài liệu sang tệp mới (Lưu thành...).
+    /// Mặc định: nếu tài liệu chưa có đường dẫn thì chuyển sang `save`, ngược lại báo chưa hỗ trợ.
+    fn save_as(&mut self, ctx: &egui::Context) -> SaveOutcome {
+        if self.file_path().is_none() {
+            self.save(ctx)
+        } else {
+            SaveOutcome::Failed("Module này chưa hỗ trợ Lưu thành...".to_string())
+        }
+    }
     /// Module còn hộp thoại chọn tệp (Save As) đang mở hay chưa trả lời.
     fn save_pending(&self) -> bool {
         false
     }
+    /// Tab không hiển thị có cần chạy `logic` ở mỗi khung hình hay không.
+    /// Mặc định `true` để tương thích với các module cần xử lý nền (như PdfCraft mở tệp async).
+    fn needs_background_logic(&self) -> bool {
+        true
+    }
+    /// Module đang hiển thị có tự nhận tệp kéo-thả vào vùng tài liệu hay không (ví dụ chèn ảnh/trang).
+    /// Mặc định `false`: host lấy `raw.dropped_files` để mở thành tab mới.
+    fn accepts_dropped_files(&self) -> bool {
+        false
+    }
+    /// Thông báo khung cửa sổ cha của host trong khung hình hiện tại (hoặc `None` ngoài frame).
+    /// Module cũng có thể dùng `nexoffice_host::with_parent_frame` trong `logic`/`ui`/`save`.
+    fn set_parent_frame(&mut self, _frame: Option<&eframe::Frame>) {}
     /// Chuyển tiếp `raw_input_hook` của eframe tới module đang hiển thị.
     fn raw_input_hook(&mut self, _ctx: &egui::Context, _raw: &mut egui::RawInput) {}
     fn request_close(&mut self) -> CloseDecision {
@@ -74,22 +159,53 @@ enum CloseAnswer {
     Cancel,
 }
 
+/// Tạo tiêu đề cửa sổ chính theo tab đang hiển thị: `Tên — NexOffice` (có `*` khi chưa lưu).
+pub fn format_window_title(active: Option<(&str, bool)>) -> String {
+    match active {
+        None => "NexOffice".to_string(),
+        Some((title, dirty)) => {
+            let clean = title.trim();
+            let name = if clean.is_empty() {
+                "Chưa đặt tên"
+            } else {
+                clean
+            };
+            if dirty {
+                format!("*{name} — NexOffice")
+            } else {
+                format!("{name} — NexOffice")
+            }
+        }
+    }
+}
+
 pub struct NexHostState {
     next_id: u64,
     tabs: Vec<TabEntry>,
     active_index: usize,
     pending_close: Option<TabId>,
     openers: HashMap<ModuleKind, OpenerFn>,
-    picker: Option<PickerFn>,
+    blank_creators: HashMap<ModuleKind, BlankCreatorFn>,
+    picker: Option<PickerWithFrameFn>,
     notice: Option<String>,
     /// Tab đang chờ Save As xong để đóng, và số khung hình liên tiếp không còn hộp thoại.
     saving: Option<TabId>,
     saving_idle: u8,
+    /// Tab đang chờ Save As xong (không đóng) để cập nhật danh sách gần đây và phiên làm việc.
+    pending_save_recent: Option<TabId>,
     /// Đang hỏi lưu lần lượt các tab dirty để thoát app.
     quit_pending: bool,
     quit_allowed: bool,
-    /// Tệp kéo-thả lấy khỏi `RawInput` trước khi module thấy (module nhận kéo-thả riêng sẽ mở ngoài host).
+    /// Tệp kéo-thả lấy khỏi `RawInput` để host mở thành tab mới.
     pending_drops: Vec<PathBuf>,
+    /// Vùng hình chữ nhật của thanh tab trên cùng (dùng để định tuyến kéo-thả).
+    tab_bar_rect: Option<egui::Rect>,
+    /// Thư mục lưu tệp gần đây & phiên làm việc (`None` trong test mặc định).
+    data_dir: Option<PathBuf>,
+    recent_files: Vec<PathBuf>,
+    suppress_session_save: bool,
+    /// Tiêu đề cửa sổ đã gửi lần cuối để tránh gửi `ViewportCommand::Title` lặp mỗi khung hình.
+    last_window_title: Option<String>,
 }
 
 impl Default for NexHostState {
@@ -100,23 +216,34 @@ impl Default for NexHostState {
             active_index: 0,
             pending_close: None,
             openers: HashMap::new(),
+            blank_creators: HashMap::new(),
             picker: None,
             notice: None,
             saving: None,
             saving_idle: 0,
+            pending_save_recent: None,
             quit_pending: false,
             quit_allowed: false,
             pending_drops: Vec::new(),
+            tab_bar_rect: None,
+            data_dir: None,
+            recent_files: Vec::new(),
+            suppress_session_save: false,
+            last_window_title: None,
         }
     }
 }
 
 impl NexHostState {
     pub fn open_tab(&mut self, module: Box<dyn NexDocumentModule>) -> TabId {
+        if let Some(path) = module.file_path() {
+            persistence::record_recent_path(&mut self.recent_files, path);
+        }
         let id = TabId(self.next_id);
         self.next_id = self.next_id.saturating_add(1);
         self.tabs.push(TabEntry { id, module });
         self.active_index = self.tabs.len().saturating_sub(1);
+        self.persist_recent_and_session();
         id
     }
 
@@ -124,8 +251,110 @@ impl NexHostState {
         self.openers.insert(kind, opener);
     }
 
+    pub fn register_blank_creator(&mut self, kind: ModuleKind, creator: BlankCreatorFn) {
+        self.blank_creators.insert(kind, creator);
+    }
+
+    pub fn has_blank_creator(&self, kind: ModuleKind) -> bool {
+        self.blank_creators.contains_key(&kind)
+    }
+
+    /// Tạo tài liệu trống mới theo `ModuleKind` đã đăng ký.
+    pub fn new_blank(&mut self, ctx: &egui::Context, kind: ModuleKind) -> Result<TabId, String> {
+        let creator = self
+            .blank_creators
+            .get(&kind)
+            .ok_or_else(|| format!("Chưa hỗ trợ tạo mới cho module {kind:?}"))?;
+        let module = creator(ctx)?;
+        Ok(self.open_tab(module))
+    }
+
     pub fn set_picker(&mut self, picker: PickerFn) {
+        self.picker = Some(Box::new(move |_frame| picker()));
+    }
+
+    pub fn set_picker_with_frame(&mut self, picker: PickerWithFrameFn) {
         self.picker = Some(picker);
+    }
+
+    pub fn set_notice(&mut self, notice: impl Into<String>) {
+        self.notice = Some(notice.into());
+    }
+
+    pub fn clear_notice(&mut self) {
+        self.notice = None;
+    }
+
+    /// Bật/đổi thư mục lưu trữ JSON (`recent_files.json`, `session.json`) và nạp danh sách gần đây.
+    pub fn set_data_dir(&mut self, dir: Option<PathBuf>) {
+        self.data_dir = dir;
+        if let Some(ref dir) = self.data_dir {
+            self.recent_files = persistence::load_recent_from(dir);
+        }
+    }
+
+    pub fn recent_files(&self) -> &[PathBuf] {
+        &self.recent_files
+    }
+
+    pub fn clear_recent_files(&mut self) {
+        self.recent_files.clear();
+        if let Some(ref dir) = self.data_dir {
+            let _ = persistence::save_recent_to(dir, &self.recent_files);
+        }
+    }
+
+    /// Ảnh chụp phiên làm việc hiện tại (các tab đã có đường dẫn và vị trí tab đang chọn).
+    pub fn session_snapshot(&self) -> SessionSnapshot {
+        let mut tabs = Vec::new();
+        let mut active_index = 0;
+        for (idx, tab) in self.tabs.iter().enumerate() {
+            if let Some(path) = tab.module.file_path() {
+                if idx == self.active_index {
+                    active_index = tabs.len();
+                }
+                tabs.push(path.to_path_buf());
+            }
+        }
+        if active_index >= tabs.len() {
+            active_index = tabs.len().saturating_sub(1);
+        }
+        SessionSnapshot { tabs, active_index }
+    }
+
+    pub fn save_session(&self) -> Result<(), String> {
+        let Some(ref dir) = self.data_dir else {
+            return Ok(());
+        };
+        persistence::save_session_to(dir, &self.session_snapshot())
+    }
+
+    /// Khôi phục các tab từ `session.json` trong `data_dir`, trả về danh sách lỗi nếu có tệp hỏng/thiếu.
+    pub fn restore_session(&mut self, ctx: &egui::Context) -> Vec<String> {
+        let Some(dir) = self.data_dir.clone() else {
+            return Vec::new();
+        };
+        let snapshot = persistence::load_session_from(&dir);
+        if snapshot.tabs.is_empty() {
+            return Vec::new();
+        }
+        let prev_suppress = self.suppress_session_save;
+        self.suppress_session_save = true;
+        let mut errors = Vec::new();
+        for path in &snapshot.tabs {
+            if !path.is_file() {
+                continue;
+            }
+            if let Err(err) = self.open_path(ctx, path) {
+                errors.push(err);
+            }
+        }
+        if !self.tabs.is_empty() {
+            self.active_index = snapshot.active_index.min(self.tabs.len().saturating_sub(1));
+        }
+        self.suppress_session_save = prev_suppress;
+        self.persist_recent_and_session();
+        errors
     }
 
     /// Mở tệp: định tuyến theo phần mở rộng, kích hoạt lại tab nếu tệp đã mở.
@@ -138,6 +367,8 @@ impl NexHostState {
             .position(|t| t.module.file_path() == Some(path))
         {
             self.active_index = pos;
+            persistence::record_recent_path(&mut self.recent_files, path);
+            self.persist_recent_and_session();
             if let Some(tab) = self.tabs.get(pos) {
                 return Ok(tab.id);
             }
@@ -149,15 +380,54 @@ impl NexHostState {
                 .ok_or_else(|| format!("Chưa gắn module {kind:?} vào host"))?;
             opener(ctx, path)?
         };
+        persistence::record_recent_path(&mut self.recent_files, path);
         Ok(self.open_tab(module))
+    }
+
+    /// Mở tệp và ghi lỗi vào thanh thông báo của host thay vì nuốt lỗi.
+    pub fn open_path_or_notice(&mut self, ctx: &egui::Context, path: &Path) -> Option<TabId> {
+        match self.open_path(ctx, path) {
+            Ok(id) => Some(id),
+            Err(err) => {
+                self.notice = Some(err);
+                None
+            }
+        }
     }
 
     pub fn active_tab(&self) -> Option<&TabEntry> {
         self.tabs.get(self.active_index)
     }
 
+    pub fn active_index(&self) -> usize {
+        self.active_index
+    }
+
     pub fn tab_count(&self) -> usize {
         self.tabs.len()
+    }
+
+    pub fn select_tab(&mut self, idx: usize) {
+        if idx < self.tabs.len() && self.active_index != idx {
+            self.active_index = idx;
+            let _ = self.save_session();
+        }
+    }
+
+    /// Chuyển tab kế tiếp (`forward = true`, Ctrl+Tab) hoặc trước đó (`forward = false`, Ctrl+Shift+Tab).
+    pub fn cycle_tab(&mut self, forward: bool) {
+        let count = self.tabs.len();
+        if count <= 1 {
+            return;
+        }
+        self.active_index = if forward {
+            (self.active_index + 1) % count
+        } else if self.active_index == 0 {
+            count - 1
+        } else {
+            self.active_index - 1
+        };
+        let _ = self.save_session();
     }
 
     pub fn route_extension(path: &Path) -> Option<ModuleKind> {
@@ -171,17 +441,56 @@ impl NexHostState {
         }
     }
 
+    /// Chạy `logic` cho tab đang hiển thị ở mọi khung hình; với tab nền chỉ chạy khi
+    /// `needs_background_logic()` hoặc đang chờ hộp thoại lưu (`save_pending()`).
     pub fn run_logic_all(&mut self, ctx: &egui::Context) {
-        for tab in &mut self.tabs {
-            tab.module.logic(ctx);
-        }
+        self.run_logic_with_frame(ctx, None);
     }
 
+    /// Như `run_logic_all`, đồng thời gắn `frame` làm cửa sổ cha trong suốt lượt `logic`.
+    pub fn run_logic_with_frame(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
+        let active = self.active_index;
+        scope_parent_frame(frame, || {
+            for (idx, tab) in self.tabs.iter_mut().enumerate() {
+                if idx == active || tab.module.needs_background_logic() || tab.module.save_pending()
+                {
+                    tab.module.set_parent_frame(frame);
+                    tab.module.logic(ctx);
+                }
+            }
+        });
+    }
+
+    /// Quy tắc định tuyến kéo-thả tệp:
+    /// Host chỉ tiêu thụ `raw.dropped_files` để mở tab mới khi:
+    /// 1) chưa có tab nào mở, HOẶC
+    /// 2) con trỏ nằm trên vùng thanh tab (`tab_bar_rect`), HOẶC
+    /// 3) tab đang hiển thị trả về `accepts_dropped_files() == false`.
+    /// Ngược lại, `raw.dropped_files` được giữ nguyên để `active_tab.module.raw_input_hook` xử lý.
     pub fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
-        for file in std::mem::take(&mut raw.dropped_files) {
-            let path = file.path();
-            if !path.as_os_str().is_empty() {
-                self.pending_drops.push(path.to_path_buf());
+        let pointer_pos = raw
+            .events
+            .iter()
+            .rev()
+            .find_map(|event| match event {
+                egui::Event::PointerMoved(pos) => Some(*pos),
+                _ => None,
+            })
+            .or_else(|| ctx.pointer_latest_pos());
+        let over_tab_bar = match (self.tab_bar_rect, pointer_pos) {
+            (Some(rect), Some(pos)) => rect.contains(pos),
+            _ => false,
+        };
+        let active_accepts = self
+            .tabs
+            .get(self.active_index)
+            .is_some_and(|t| t.module.accepts_dropped_files());
+        if self.tabs.is_empty() || over_tab_bar || !active_accepts {
+            for file in std::mem::take(&mut raw.dropped_files) {
+                let path = file.path();
+                if !path.as_os_str().is_empty() {
+                    self.pending_drops.push(path.to_path_buf());
+                }
             }
         }
         if let Some(tab) = self.tabs.get_mut(self.active_index) {
@@ -189,100 +498,353 @@ impl NexHostState {
         }
     }
 
-    /// Lưu tab đang hiển thị (Ctrl+S).
+    /// Lưu tab đang hiển thị (Ctrl+S). Nếu chưa có đường dẫn tệp thì gọi `save_as`.
     pub fn save_active(&mut self, ctx: &egui::Context) {
         let Some(tab) = self.tabs.get_mut(self.active_index) else {
             return;
         };
-        if let SaveOutcome::Failed(e) = tab.module.save(ctx) {
-            self.notice = Some(e);
-        }
+        let id = tab.id;
+        let outcome = if tab.module.file_path().is_none() {
+            tab.module.save_as(ctx)
+        } else {
+            tab.module.save(ctx)
+        };
+        self.handle_active_save_outcome(id, outcome);
     }
 
-    fn handle_drops_and_shortcuts(&mut self, ctx: &egui::Context) {
-        for path in std::mem::take(&mut self.pending_drops) {
-            if let Err(e) = self.open_path(ctx, &path) {
+    /// Lưu tab đang hiển thị sang một tệp mới (Lưu thành... / Ctrl+Shift+S).
+    pub fn save_as_active(&mut self, ctx: &egui::Context) {
+        let Some(tab) = self.tabs.get_mut(self.active_index) else {
+            return;
+        };
+        let id = tab.id;
+        let outcome = tab.module.save_as(ctx);
+        self.handle_active_save_outcome(id, outcome);
+    }
+
+    fn handle_active_save_outcome(&mut self, id: TabId, outcome: SaveOutcome) {
+        match outcome {
+            SaveOutcome::Saved => {
+                if let Some(path) = self
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == id)
+                    .and_then(|t| t.module.file_path())
+                    .map(Path::to_path_buf)
+                {
+                    persistence::record_recent_path(&mut self.recent_files, &path);
+                    self.persist_recent_and_session();
+                }
+            }
+            SaveOutcome::Pending => {
+                self.pending_save_recent = Some(id);
+            }
+            SaveOutcome::Failed(e) => {
                 self.notice = Some(e);
             }
         }
+    }
+
+    fn trigger_open_picker(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
+        let picked = self.picker.as_ref().and_then(|pick| pick(frame));
+        if let Some(path) = picked {
+            self.open_path_or_notice(ctx, &path);
+        }
+    }
+
+    fn handle_drops_and_shortcuts(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
+        for path in std::mem::take(&mut self.pending_drops) {
+            self.open_path_or_notice(ctx, &path);
+        }
+        let open = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::O);
+        let close = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::W);
+        let save_as = egui::KeyboardShortcut::new(
+            egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+            egui::Key::S,
+        );
         let save = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::S);
-        if ctx.input_mut(|i| i.consume_shortcut(&save)) {
+        let prev_tab = egui::KeyboardShortcut::new(
+            egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+            egui::Key::Tab,
+        );
+        let next_tab = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Tab);
+
+        if ctx.input_mut(|i| i.consume_shortcut(&open)) {
+            self.trigger_open_picker(ctx, frame);
+        }
+        if ctx.input_mut(|i| i.consume_shortcut(&close))
+            && let Some(id) = self.active_tab().map(|t| t.id)
+        {
+            self.request_close_tab(id);
+        }
+        if ctx.input_mut(|i| i.consume_shortcut(&prev_tab)) {
+            self.cycle_tab(false);
+        } else if ctx.input_mut(|i| i.consume_shortcut(&next_tab)) {
+            self.cycle_tab(true);
+        }
+        if ctx.input_mut(|i| i.consume_shortcut(&save_as)) {
+            self.save_as_active(ctx);
+        } else if ctx.input_mut(|i| i.consume_shortcut(&save)) {
             self.save_active(ctx);
         }
     }
 
-    pub fn render_ui(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        self.poll_saving(&ctx);
-        self.handle_close_request(&ctx);
-        self.handle_drops_and_shortcuts(&ctx);
+    fn sync_window_title(&mut self, ctx: &egui::Context) {
+        let title = format_window_title(
+            self.active_tab()
+                .map(|t| (t.module.title(), t.module.is_dirty())),
+        );
+        if self.last_window_title.as_deref() != Some(&title) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.last_window_title = Some(title);
+        }
+    }
 
-        let mut select: Option<usize> = None;
-        let mut close: Option<TabId> = None;
-        let mut open_clicked = false;
-        egui::Panel::top("nexoffice_tab_bar").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if self.picker.is_some() && ui.button("Mở tệp...").clicked() {
-                    open_clicked = true;
-                }
-                for (idx, tab) in self.tabs.iter().enumerate() {
-                    let selected = idx == self.active_index;
-                    let dirty_mark = if tab.module.is_dirty() { " *" } else { "" };
-                    let label = format!("{}{}", tab.module.title(), dirty_mark);
-                    if ui.selectable_label(selected, label).clicked() {
-                        select = Some(idx);
+    pub fn render_ui(&mut self, ui: &mut egui::Ui) {
+        self.render_ui_with_frame(ui, None);
+    }
+
+    pub fn render_ui_with_frame(&mut self, ui: &mut egui::Ui, frame: Option<&eframe::Frame>) {
+        scope_parent_frame(frame, || {
+            let ctx = ui.ctx().clone();
+            self.poll_saving(&ctx);
+            self.handle_close_request(&ctx);
+            self.handle_drops_and_shortcuts(&ctx, frame);
+
+            let mut select: Option<usize> = None;
+            let mut close: Option<TabId> = None;
+            let mut open_clicked = false;
+            let mut save_clicked = false;
+            let mut save_as_clicked = false;
+            let mut new_kind: Option<ModuleKind> = None;
+            let mut open_recent: Option<PathBuf> = None;
+            let mut clear_recent = false;
+            let has_active = self.active_tab().is_some();
+
+            let tab_bar_resp = egui::Panel::top("nexoffice_tab_bar").show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.menu_button("Tệp", |ui| {
+                        if self.picker.is_some() && ui.button("Mở tệp... (Ctrl+O)").clicked() {
+                            open_clicked = true;
+                            ui.close();
+                        }
+                        ui.menu_button("Mới", |ui| {
+                            for kind in [ModuleKind::Sheet, ModuleKind::Word, ModuleKind::Deck] {
+                                let enabled = self.has_blank_creator(kind);
+                                if ui
+                                    .add_enabled(enabled, egui::Button::new(kind.new_label()))
+                                    .clicked()
+                                {
+                                    new_kind = Some(kind);
+                                    ui.close();
+                                }
+                            }
+                            if self.has_blank_creator(ModuleKind::Pdf)
+                                && ui.button(ModuleKind::Pdf.new_label()).clicked()
+                            {
+                                new_kind = Some(ModuleKind::Pdf);
+                                ui.close();
+                            }
+                        });
+                        if ui
+                            .add_enabled(has_active, egui::Button::new("Lưu (Ctrl+S)"))
+                            .clicked()
+                        {
+                            save_clicked = true;
+                            ui.close();
+                        }
+                        if ui
+                            .add_enabled(
+                                has_active,
+                                egui::Button::new("Lưu thành... (Ctrl+Shift+S)"),
+                            )
+                            .clicked()
+                        {
+                            save_as_clicked = true;
+                            ui.close();
+                        }
+                        ui.menu_button("Gần đây", |ui| {
+                            if self.recent_files.is_empty() {
+                                ui.label("Chưa có tệp gần đây");
+                            } else {
+                                for path in &self.recent_files {
+                                    let label = path
+                                        .file_name()
+                                        .and_then(std::ffi::OsStr::to_str)
+                                        .map(str::to_string)
+                                        .unwrap_or_else(|| path.display().to_string());
+                                    if ui
+                                        .button(label)
+                                        .on_hover_text(path.display().to_string())
+                                        .clicked()
+                                    {
+                                        open_recent = Some(path.clone());
+                                        ui.close();
+                                    }
+                                }
+                                ui.separator();
+                                if ui.button("Xóa danh sách gần đây").clicked() {
+                                    clear_recent = true;
+                                    ui.close();
+                                }
+                            }
+                        });
+                        if ui
+                            .add_enabled(has_active, egui::Button::new("Đóng tab (Ctrl+W)"))
+                            .clicked()
+                        {
+                            close = self.active_tab().map(|t| t.id);
+                            ui.close();
+                        }
+                    });
+
+                    ui.menu_button("Mới ▾", |ui| {
+                        for kind in [ModuleKind::Sheet, ModuleKind::Word, ModuleKind::Deck] {
+                            let enabled = self.has_blank_creator(kind);
+                            if ui
+                                .add_enabled(enabled, egui::Button::new(kind.new_label()))
+                                .clicked()
+                            {
+                                new_kind = Some(kind);
+                                ui.close();
+                            }
+                        }
+                        if self.has_blank_creator(ModuleKind::Pdf)
+                            && ui.button(ModuleKind::Pdf.new_label()).clicked()
+                        {
+                            new_kind = Some(ModuleKind::Pdf);
+                            ui.close();
+                        }
+                    });
+
+                    if self.picker.is_some() && ui.button("Mở tệp...").clicked() {
+                        open_clicked = true;
                     }
-                    if ui.small_button("x").on_hover_text("Đóng tab").clicked() {
-                        close = Some(tab.id);
+                    if has_active {
+                        if ui.button("Lưu").clicked() {
+                            save_clicked = true;
+                        }
+                        if ui.button("Lưu thành...").clicked() {
+                            save_as_clicked = true;
+                        }
                     }
                     ui.separator();
-                }
-            });
-        });
-
-        let mut notice_dismissed = false;
-        if let Some(text) = &self.notice {
-            egui::Panel::bottom("nexoffice_notice").show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(text.as_str());
-                    if ui.button("Đóng").clicked() {
-                        notice_dismissed = true;
+                    for (idx, tab) in self.tabs.iter().enumerate() {
+                        let selected = idx == self.active_index;
+                        let dirty_mark = if tab.module.is_dirty() { " *" } else { "" };
+                        let title = tab.module.title();
+                        let shown = if title.trim().is_empty() {
+                            "Chưa đặt tên"
+                        } else {
+                            title
+                        };
+                        let label = format!("{shown}{dirty_mark}");
+                        let tab_resp = ui.selectable_label(selected, label);
+                        if tab_resp.clicked() {
+                            select = Some(idx);
+                        }
+                        if tab_resp.middle_clicked() {
+                            close = Some(tab.id);
+                        }
+                        if ui.small_button("x").on_hover_text("Đóng tab").clicked() {
+                            close = Some(tab.id);
+                        }
+                        ui.separator();
                     }
                 });
             });
-        }
-        if notice_dismissed {
-            self.notice = None;
-        }
+            self.tab_bar_rect = Some(tab_bar_resp.response.rect);
 
-        egui::CentralPanel::default().show(ui, |ui| {
-            if let Some(tab) = self.tabs.get_mut(self.active_index) {
-                // Phân vùng egui::Id theo TabId để tránh đụng Id giữa các module
-                ui.push_id(tab.id.0, |ui| {
-                    tab.module.ui(ui);
-                });
-            } else {
-                ui.centered_and_justified(|ui| {
-                    ui.heading("NexOffice — Mở tệp (.xlsx, .docx, .pptx, .pdf) để bắt đầu");
+            let mut notice_dismissed = false;
+            if let Some(text) = &self.notice {
+                egui::Panel::bottom("nexoffice_notice").show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(text.as_str());
+                        if ui.button("Đóng").clicked() {
+                            notice_dismissed = true;
+                        }
+                    });
                 });
             }
-        });
+            if notice_dismissed {
+                self.notice = None;
+            }
 
-        if let Some(idx) = select {
-            self.active_index = idx;
-        }
-        if let Some(id) = close {
-            self.request_close_tab(id);
-        }
-        if open_clicked {
-            let picked = self.picker.as_ref().and_then(|pick| pick());
-            if let Some(path) = picked
-                && let Err(e) = self.open_path(&ctx, &path)
+            egui::CentralPanel::default().show(ui, |ui| {
+                if let Some(tab) = self.tabs.get_mut(self.active_index) {
+                    tab.module.set_parent_frame(frame);
+                    // Phân vùng egui::Id theo TabId để tránh đụng Id giữa các module
+                    ui.push_id(tab.id.0, |ui| {
+                        tab.module.ui(ui);
+                    });
+                } else {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(48.0);
+                        ui.heading("NexOffice — Mở hoặc tạo tài liệu mới để bắt đầu");
+                        ui.add_space(16.0);
+                        ui.horizontal(|ui| {
+                            if self.picker.is_some() && ui.button("Mở tệp... (Ctrl+O)").clicked()
+                            {
+                                open_clicked = true;
+                            }
+                            for kind in [
+                                ModuleKind::Sheet,
+                                ModuleKind::Word,
+                                ModuleKind::Deck,
+                                ModuleKind::Pdf,
+                            ] {
+                                if self.has_blank_creator(kind)
+                                    && ui.button(kind.new_label()).clicked()
+                                {
+                                    new_kind = Some(kind);
+                                }
+                            }
+                        });
+                        if !self.recent_files.is_empty() {
+                            ui.add_space(24.0);
+                            ui.separator();
+                            ui.add_space(8.0);
+                            ui.strong("Tệp mở gần đây");
+                            ui.add_space(6.0);
+                            for path in &self.recent_files {
+                                if ui.button(path.display().to_string()).clicked() {
+                                    open_recent = Some(path.clone());
+                                }
+                            }
+                        }
+                    });
+                }
+            });
+
+            if let Some(idx) = select {
+                self.select_tab(idx);
+            }
+            if let Some(id) = close {
+                self.request_close_tab(id);
+            }
+            if open_clicked {
+                self.trigger_open_picker(&ctx, frame);
+            }
+            if save_clicked {
+                self.save_active(&ctx);
+            }
+            if save_as_clicked {
+                self.save_as_active(&ctx);
+            }
+            if let Some(kind) = new_kind
+                && let Err(e) = self.new_blank(&ctx, kind)
             {
                 self.notice = Some(e);
             }
-        }
-        self.show_close_prompt(&ctx);
+            if let Some(path) = open_recent {
+                self.open_path_or_notice(&ctx, &path);
+            }
+            if clear_recent {
+                self.clear_recent_files();
+            }
+            self.show_close_prompt(&ctx);
+            self.sync_window_title(&ctx);
+        });
     }
 
     pub fn request_close_tab(&mut self, id: TabId) -> bool {
@@ -317,9 +879,24 @@ impl NexHostState {
         if self.pending_close == Some(removed) {
             self.pending_close = None;
         }
+        if self.pending_save_recent == Some(removed) {
+            self.pending_save_recent = None;
+        }
         if self.active_index >= self.tabs.len() {
             self.active_index = self.tabs.len().saturating_sub(1);
         }
+        let _ = self.save_session();
+    }
+
+    fn persist_recent_and_session(&self) {
+        if self.suppress_session_save {
+            return;
+        }
+        let Some(ref dir) = self.data_dir else {
+            return;
+        };
+        let _ = persistence::save_recent_to(dir, &self.recent_files);
+        let _ = persistence::save_session_to(dir, &self.session_snapshot());
     }
 
     fn show_close_prompt(&mut self, ctx: &egui::Context) {
@@ -368,11 +945,26 @@ impl NexHostState {
 
     fn save_then_close(&mut self, id: TabId, ctx: &egui::Context) {
         let outcome = match self.tabs.iter_mut().find(|t| t.id == id) {
-            Some(tab) => tab.module.save(ctx),
+            Some(tab) => {
+                if tab.module.file_path().is_none() {
+                    tab.module.save_as(ctx)
+                } else {
+                    tab.module.save(ctx)
+                }
+            }
             None => return,
         };
         match outcome {
             SaveOutcome::Saved => {
+                if let Some(path) = self
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == id)
+                    .and_then(|t| t.module.file_path())
+                    .map(Path::to_path_buf)
+                {
+                    persistence::record_recent_path(&mut self.recent_files, &path);
+                }
                 self.force_close_tab(id);
                 self.advance_quit(ctx);
             }
@@ -390,21 +982,46 @@ impl NexHostState {
 
     /// Theo dõi tab đang chờ Save As: xong thì đóng, người dùng hủy hộp thoại thì thôi.
     fn poll_saving(&mut self, ctx: &egui::Context) {
+        if let Some(id) = self.pending_save_recent {
+            let done = self.tabs.iter().find(|t| t.id == id).map(|t| {
+                (
+                    t.module.save_pending(),
+                    t.module.file_path().map(Path::to_path_buf),
+                )
+            });
+            match done {
+                None => self.pending_save_recent = None,
+                Some((true, _)) => {}
+                Some((false, maybe_path)) => {
+                    self.pending_save_recent = None;
+                    if let Some(path) = maybe_path {
+                        persistence::record_recent_path(&mut self.recent_files, &path);
+                        self.persist_recent_and_session();
+                    }
+                }
+            }
+        }
+
         let Some(id) = self.saving else { return };
-        let state = self
-            .tabs
-            .iter()
-            .find(|t| t.id == id)
-            .map(|t| (t.module.is_dirty(), t.module.save_pending()));
+        let state = self.tabs.iter().find(|t| t.id == id).map(|t| {
+            (
+                t.module.is_dirty(),
+                t.module.save_pending(),
+                t.module.file_path().map(Path::to_path_buf),
+            )
+        });
         match state {
             None => self.saving = None,
-            Some((false, _)) => {
+            Some((false, _, maybe_path)) => {
                 self.saving = None;
+                if let Some(path) = maybe_path {
+                    persistence::record_recent_path(&mut self.recent_files, &path);
+                }
                 self.force_close_tab(id);
                 self.advance_quit(ctx);
             }
-            Some((true, true)) => self.saving_idle = 0,
-            Some((true, false)) => {
+            Some((true, true, _)) => self.saving_idle = 0,
+            Some((true, false, _)) => {
                 // Vài khung hình chờ: câu trả lời của hộp thoại có thể chưa kịp thành lệnh lưu.
                 self.saving_idle = self.saving_idle.saturating_add(1);
                 if self.saving_idle >= 5 {
@@ -464,30 +1081,55 @@ impl NexHostState {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
     use super::*;
 
     struct DummyMod {
+        kind: ModuleKind,
+        title: String,
         dirty: bool,
         path: Option<PathBuf>,
         save_ok: bool,
+        save_as_pending: bool,
+        pending_flag: Rc<Cell<bool>>,
+        needs_bg_logic: bool,
+        accepts_drops: bool,
+        logic_calls: Rc<Cell<usize>>,
+        received_drops: Rc<Cell<usize>>,
+        parent_updates: Rc<Cell<usize>>,
     }
 
     impl DummyMod {
         fn boxed(dirty: bool, path: Option<&str>) -> Box<dyn NexDocumentModule> {
-            Box::new(DummyMod {
+            Box::new(Self::raw(ModuleKind::Word, "Dummy", dirty, path))
+        }
+
+        fn raw(kind: ModuleKind, title: &str, dirty: bool, path: Option<&str>) -> Self {
+            Self {
+                kind,
+                title: title.to_string(),
                 dirty,
                 path: path.map(PathBuf::from),
                 save_ok: true,
-            })
+                save_as_pending: false,
+                pending_flag: Rc::new(Cell::new(false)),
+                needs_bg_logic: true,
+                accepts_drops: false,
+                logic_calls: Rc::new(Cell::new(0)),
+                received_drops: Rc::new(Cell::new(0)),
+                parent_updates: Rc::new(Cell::new(0)),
+            }
         }
     }
 
     impl NexDocumentModule for DummyMod {
         fn kind(&self) -> ModuleKind {
-            ModuleKind::Word
+            self.kind
         }
         fn title(&self) -> &str {
-            "Dummy"
+            &self.title
         }
         fn is_dirty(&self) -> bool {
             self.dirty
@@ -495,7 +1137,14 @@ mod tests {
         fn file_path(&self) -> Option<&Path> {
             self.path.as_deref()
         }
-        fn logic(&mut self, _ctx: &egui::Context) {}
+        fn logic(&mut self, _ctx: &egui::Context) {
+            self.logic_calls.set(self.logic_calls.get() + 1);
+            if self.save_as_pending && !self.pending_flag.get() && self.path.is_none() {
+                // Giả lập hộp thoại Save As đã xong trong nền.
+                self.path = Some(PathBuf::from("saved_as.docx"));
+                self.dirty = false;
+            }
+        }
         fn ui(&mut self, _ui: &mut egui::Ui) {}
         fn save(&mut self, _ctx: &egui::Context) -> SaveOutcome {
             if self.save_ok {
@@ -505,6 +1154,60 @@ mod tests {
                 SaveOutcome::Failed("lỗi".into())
             }
         }
+        fn save_as(&mut self, _ctx: &egui::Context) -> SaveOutcome {
+            if self.save_as_pending {
+                self.pending_flag.set(true);
+                SaveOutcome::Pending
+            } else if self.save_ok {
+                self.path = Some(PathBuf::from("saved_as.xlsx"));
+                self.dirty = false;
+                SaveOutcome::Saved
+            } else {
+                SaveOutcome::Failed("lỗi save_as".into())
+            }
+        }
+        fn save_pending(&self) -> bool {
+            self.pending_flag.get()
+        }
+        fn needs_background_logic(&self) -> bool {
+            self.needs_bg_logic
+        }
+        fn accepts_dropped_files(&self) -> bool {
+            self.accepts_drops
+        }
+        fn set_parent_frame(&mut self, _frame: Option<&eframe::Frame>) {
+            self.parent_updates.set(self.parent_updates.get() + 1);
+        }
+        fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+            self.received_drops
+                .set(self.received_drops.get() + raw.dropped_files.len());
+        }
+    }
+
+    struct MinimalDefaultMod;
+
+    impl NexDocumentModule for MinimalDefaultMod {
+        fn kind(&self) -> ModuleKind {
+            ModuleKind::Sheet
+        }
+        fn title(&self) -> &str {
+            "Minimal"
+        }
+        fn is_dirty(&self) -> bool {
+            false
+        }
+        fn file_path(&self) -> Option<&Path> {
+            None
+        }
+        fn logic(&mut self, _ctx: &egui::Context) {}
+        fn ui(&mut self, _ui: &mut egui::Ui) {}
+    }
+
+    fn temp_test_dir(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("nexoffice-host-test-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
     }
 
     #[test]
@@ -579,7 +1282,6 @@ mod tests {
         let mut host = NexHostState::default();
         let ctx = egui::Context::default();
         assert!(host.open_path(&ctx, Path::new("x.exe")).is_err());
-        // Chưa gắn opener cho Sheet.
         assert!(host.open_path(&ctx, Path::new("a.xlsx")).is_err());
         host.register_opener(
             ModuleKind::Sheet,
@@ -590,5 +1292,330 @@ mod tests {
         assert!(first.is_ok());
         assert_eq!(first.ok(), second.ok());
         assert_eq!(host.tab_count(), 1);
+    }
+
+    #[test]
+    fn open_path_or_notice_stores_error_in_notice_bar() {
+        let mut host = NexHostState::default();
+        let ctx = egui::Context::default();
+        assert!(
+            host.open_path_or_notice(&ctx, Path::new("missing.xyz"))
+                .is_none()
+        );
+        let notice = host.last_notice().unwrap_or("");
+        assert!(notice.contains("missing.xyz"));
+        host.clear_notice();
+        assert_eq!(host.last_notice(), None);
+    }
+
+    #[test]
+    fn blank_creation_works_for_registered_kinds() {
+        let mut host = NexHostState::default();
+        let ctx = egui::Context::default();
+        assert!(host.new_blank(&ctx, ModuleKind::Sheet).is_err());
+        host.register_blank_creator(
+            ModuleKind::Sheet,
+            Box::new(|_| {
+                Ok(Box::new(DummyMod::raw(
+                    ModuleKind::Sheet,
+                    "Book1",
+                    false,
+                    None,
+                )))
+            }),
+        );
+        host.register_blank_creator(
+            ModuleKind::Word,
+            Box::new(|_| {
+                Ok(Box::new(DummyMod::raw(
+                    ModuleKind::Word,
+                    "Document 1",
+                    false,
+                    None,
+                )))
+            }),
+        );
+        assert!(host.has_blank_creator(ModuleKind::Sheet));
+        assert!(!host.has_blank_creator(ModuleKind::Pdf));
+        let sheet_id = host.new_blank(&ctx, ModuleKind::Sheet);
+        let word_id = host.new_blank(&ctx, ModuleKind::Word);
+        assert!(sheet_id.is_ok() && word_id.is_ok());
+        assert_eq!(host.tab_count(), 2);
+        assert_eq!(
+            host.active_tab().map(|t| t.module.kind()),
+            Some(ModuleKind::Word)
+        );
+    }
+
+    #[test]
+    fn save_as_and_pending_flow_work() {
+        let mut host = NexHostState::default();
+        let ctx = egui::Context::default();
+        let mut m = DummyMod::raw(ModuleKind::Word, "Untitled", true, None);
+        m.save_as_pending = true;
+        let pending_flag = Rc::clone(&m.pending_flag);
+        let id = host.open_tab(Box::new(m));
+
+        // Đóng tab dirty chưa có path -> giữ prompt, nhấn Lưu -> vào trạng thái Pending.
+        assert!(!host.request_close_tab(id));
+        host.save_then_close(id, &ctx);
+        assert_eq!(host.tab_count(), 1);
+        assert_eq!(host.saving, Some(id));
+
+        // Đang chờ hộp thoại: poll_saving giữ tab lại.
+        host.poll_saving(&ctx);
+        assert_eq!(host.tab_count(), 1);
+
+        // Hộp thoại trả lời xong: logic cập nhật dirty=false và poll_saving đóng tab.
+        pending_flag.set(false);
+        host.run_logic_all(&ctx);
+        host.poll_saving(&ctx);
+        assert_eq!(host.tab_count(), 0);
+        assert_eq!(host.saving, None);
+    }
+
+    #[test]
+    fn save_as_active_triggers_save_as_even_with_existing_path() {
+        let mut host = NexHostState::default();
+        let ctx = egui::Context::default();
+        let dir = temp_test_dir("save-as-recent");
+        host.set_data_dir(Some(dir.clone()));
+
+        let mut m = DummyMod::raw(ModuleKind::Sheet, "Old", true, Some("old.xlsx"));
+        m.save_ok = true;
+        host.open_tab(Box::new(m));
+        host.save_as_active(&ctx);
+        assert_eq!(
+            host.active_tab().and_then(|t| t.module.file_path()),
+            Some(Path::new("saved_as.xlsx"))
+        );
+        assert_eq!(
+            host.recent_files().first().map(PathBuf::as_path),
+            Some(Path::new("saved_as.xlsx"))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn json_persistence_escapes_quotes_and_backslashes() {
+        let paths = vec![
+            PathBuf::from(r#"C:\Users\Khanh\Báo cáo "Q1"\sheet.xlsx"#),
+            PathBuf::from("/tmp/plain\tname.docx"),
+        ];
+        let encoded_recent = persistence::encode_recent_json(&paths);
+        let decoded_recent = persistence::parse_recent_json(&encoded_recent);
+        assert_eq!(
+            decoded_recent,
+            Some(persistence::RecentFiles {
+                paths: paths.clone()
+            })
+        );
+
+        let session = SessionSnapshot {
+            tabs: paths,
+            active_index: 1,
+        };
+        let encoded_session = persistence::encode_session_json(&session);
+        let decoded_session = persistence::parse_session_json(&encoded_session);
+        assert_eq!(decoded_session, Some(session));
+    }
+
+    #[test]
+    fn default_trait_methods_are_backward_compatible() {
+        let mut minimal = MinimalDefaultMod;
+        let ctx = egui::Context::default();
+        assert!(minimal.needs_background_logic());
+        assert!(!minimal.accepts_dropped_files());
+        assert!(!minimal.save_pending());
+        assert!(matches!(minimal.save_as(&ctx), SaveOutcome::Failed(_)));
+        minimal.set_parent_frame(None);
+        with_parent_frame(|frame| assert!(frame.is_none()));
+    }
+
+    #[test]
+    fn recent_files_and_session_restore_persist_json() {
+        let dir = temp_test_dir("persistence");
+        let _ = std::fs::create_dir_all(&dir);
+        let file_a = dir.join("one.xlsx");
+        let file_b = dir.join("sub dir").join("two 'Q1'.docx");
+        assert!(std::fs::write(&file_a, b"a").is_ok());
+        if let Some(parent) = file_b.parent() {
+            assert!(std::fs::create_dir_all(parent).is_ok());
+        }
+        assert!(std::fs::write(&file_b, b"b").is_ok());
+
+        {
+            let mut host = NexHostState::default();
+            host.set_data_dir(Some(dir.clone()));
+            host.register_opener(
+                ModuleKind::Sheet,
+                Box::new(|_, p| Ok(DummyMod::boxed(false, p.to_str()))),
+            );
+            host.register_opener(
+                ModuleKind::Word,
+                Box::new(|_, p| Ok(DummyMod::boxed(false, p.to_str()))),
+            );
+            let ctx = egui::Context::default();
+            assert!(host.open_path(&ctx, &file_a).is_ok());
+            assert!(host.open_path(&ctx, &file_b).is_ok());
+            host.select_tab(0);
+            assert_eq!(host.recent_files(), &[file_b.clone(), file_a.clone()]);
+        }
+
+        let mut restored = NexHostState::default();
+        restored.set_data_dir(Some(dir.clone()));
+        restored.register_opener(
+            ModuleKind::Sheet,
+            Box::new(|_, p| Ok(DummyMod::boxed(false, p.to_str()))),
+        );
+        restored.register_opener(
+            ModuleKind::Word,
+            Box::new(|_, p| Ok(DummyMod::boxed(false, p.to_str()))),
+        );
+        let ctx = egui::Context::default();
+        let errs = restored.restore_session(&ctx);
+        assert!(errs.is_empty());
+        assert_eq!(restored.tab_count(), 2);
+        assert_eq!(restored.active_index(), 0);
+        assert_eq!(restored.open_paths(), vec![file_a, file_b.clone()]);
+        assert_eq!(restored.recent_files().first(), Some(&file_b));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tab_cycling_and_shortcuts_work() {
+        let mut host = NexHostState::default();
+        let _a = host.open_tab(DummyMod::boxed(false, Some("a.docx")));
+        let _b = host.open_tab(DummyMod::boxed(false, Some("b.docx")));
+        let _c = host.open_tab(DummyMod::boxed(false, Some("c.docx")));
+        assert_eq!(host.active_index(), 2);
+
+        host.cycle_tab(true);
+        assert_eq!(host.active_index(), 0);
+        host.cycle_tab(false);
+        assert_eq!(host.active_index(), 2);
+        host.cycle_tab(false);
+        assert_eq!(host.active_index(), 1);
+    }
+
+    #[test]
+    fn window_title_reflects_active_tab_and_dirty() {
+        assert_eq!(format_window_title(None), "NexOffice");
+        assert_eq!(
+            format_window_title(Some(("BaoCao.xlsx", false))),
+            "BaoCao.xlsx — NexOffice"
+        );
+        assert_eq!(
+            format_window_title(Some(("BaoCao.xlsx", true))),
+            "*BaoCao.xlsx — NexOffice"
+        );
+        assert_eq!(
+            format_window_title(Some(("", true))),
+            "*Chưa đặt tên — NexOffice"
+        );
+    }
+
+    #[test]
+    fn background_tab_logic_respects_needs_background_logic() {
+        let mut host = NexHostState::default();
+        let ctx = egui::Context::default();
+
+        let mut bg_skip = DummyMod::raw(ModuleKind::Sheet, "Sheet", false, None);
+        bg_skip.needs_bg_logic = false;
+        let skip_calls = Rc::clone(&bg_skip.logic_calls);
+
+        let mut bg_keep = DummyMod::raw(ModuleKind::Pdf, "Pdf", false, None);
+        bg_keep.needs_bg_logic = true;
+        let keep_calls = Rc::clone(&bg_keep.logic_calls);
+
+        let active = DummyMod::raw(ModuleKind::Word, "Active", false, None);
+        let active_calls = Rc::clone(&active.logic_calls);
+
+        host.open_tab(Box::new(bg_skip));
+        host.open_tab(Box::new(bg_keep));
+        host.open_tab(Box::new(active));
+
+        host.run_logic_all(&ctx);
+        host.run_logic_all(&ctx);
+
+        assert_eq!(skip_calls.get(), 0);
+        assert_eq!(keep_calls.get(), 2);
+        assert_eq!(active_calls.get(), 2);
+    }
+
+    #[derive(Debug)]
+    struct TestDroppedFile(PathBuf);
+
+    impl egui::DroppedFile for TestDroppedFile {
+        fn path(&self) -> &Path {
+            &self.0
+        }
+
+        fn bytes(&self) -> Result<Vec<u8>, String> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn conditional_drag_and_drop_routing() {
+        let ctx = egui::Context::default();
+        let mut host = NexHostState::default();
+        host.tab_bar_rect = Some(egui::Rect::from_min_max(
+            egui::pos2(0.0, 0.0),
+            egui::pos2(1280.0, 32.0),
+        ));
+
+        // Tab đang mở nhận tệp kéo-thả (vd: PdfCraft chèn ảnh/trang).
+        let mut accepting = DummyMod::raw(ModuleKind::Pdf, "Doc.pdf", false, Some("doc.pdf"));
+        accepting.accepts_drops = true;
+        let received = Rc::clone(&accepting.received_drops);
+        host.open_tab(Box::new(accepting));
+
+        // 1. Thả vào vùng nội dung -> module nhận, host không lấy.
+        let mut raw_body = egui::RawInput::default();
+        raw_body
+            .events
+            .push(egui::Event::PointerMoved(egui::pos2(200.0, 200.0)));
+        raw_body
+            .dropped_files
+            .push(std::sync::Arc::new(TestDroppedFile(PathBuf::from(
+                "insert.png",
+            ))));
+        host.raw_input_hook(&ctx, &mut raw_body);
+        assert_eq!(received.get(), 1);
+        assert!(host.pending_drops.is_empty());
+
+        // 2. Thả lên thanh tab -> host lấy để mở tab mới, module không nhận.
+        let mut raw_tabbar = egui::RawInput::default();
+        raw_tabbar
+            .events
+            .push(egui::Event::PointerMoved(egui::pos2(120.0, 12.0)));
+        raw_tabbar
+            .dropped_files
+            .push(std::sync::Arc::new(TestDroppedFile(PathBuf::from(
+                "other.pdf",
+            ))));
+        host.raw_input_hook(&ctx, &mut raw_tabbar);
+        assert_eq!(received.get(), 1);
+        assert_eq!(host.pending_drops, vec![PathBuf::from("other.pdf")]);
+
+        // 3. Tab không nhận kéo-thả -> host luôn lấy dù thả ở vùng nội dung.
+        host.pending_drops.clear();
+        let non_accepting = DummyMod::raw(ModuleKind::Sheet, "Book1", false, None);
+        let non_acc_drops = Rc::clone(&non_accepting.received_drops);
+        host.open_tab(Box::new(non_accepting));
+        let mut raw_sheet = egui::RawInput::default();
+        raw_sheet
+            .events
+            .push(egui::Event::PointerMoved(egui::pos2(400.0, 400.0)));
+        raw_sheet
+            .dropped_files
+            .push(std::sync::Arc::new(TestDroppedFile(PathBuf::from(
+                "book2.xlsx",
+            ))));
+        host.raw_input_hook(&ctx, &mut raw_sheet);
+        assert_eq!(non_acc_drops.get(), 0);
+        assert_eq!(host.pending_drops, vec![PathBuf::from("book2.xlsx")]);
     }
 }

@@ -1,0 +1,452 @@
+//! Lưu trữ danh sách tệp gần đây và phiên làm việc (các tab đang mở) dưới dạng JSON.
+//! Tự tuần tự hóa/giải mã JSON bằng `std` để không phải thêm phụ thuộc mới vào `Cargo.lock`.
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+pub const MAX_RECENT_FILES: usize = 20;
+const RECENT_FILE_NAME: &str = "recent_files.json";
+const SESSION_FILE_NAME: &str = "session.json";
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RecentFiles {
+    pub paths: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionSnapshot {
+    pub tabs: Vec<PathBuf>,
+    pub active_index: usize,
+}
+
+/// Thư mục dữ liệu ứng dụng mặc định (`%LOCALAPPDATA%\NexOffice` trên Windows).
+pub fn default_data_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .or_else(|| std::env::var_os("APPDATA"))
+            .filter(|v| !v.is_empty())
+            .map(|base| PathBuf::from(base).join("NexOffice"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::env::var_os("XDG_DATA_HOME")
+            .filter(|v| !v.is_empty())
+            .map(|base| PathBuf::from(base).join("nexoffice"))
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .filter(|v| !v.is_empty())
+                    .map(|home| {
+                        PathBuf::from(home)
+                            .join(".local")
+                            .join("share")
+                            .join("nexoffice")
+                    })
+            })
+    }
+}
+
+/// Thêm `path` vào đầu danh sách gần đây, loại trùng và giới hạn `MAX_RECENT_FILES`.
+pub fn record_recent_path(recent: &mut Vec<PathBuf>, path: &Path) {
+    if path.as_os_str().is_empty() {
+        return;
+    }
+    recent.retain(|p| p != path);
+    recent.insert(0, path.to_path_buf());
+    recent.truncate(MAX_RECENT_FILES);
+}
+
+pub fn load_recent_from(dir: &Path) -> Vec<PathBuf> {
+    let path = dir.join(RECENT_FILE_NAME);
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    parse_recent_json(&text)
+        .map(|mut r| {
+            r.paths.truncate(MAX_RECENT_FILES);
+            r.paths
+        })
+        .unwrap_or_default()
+}
+
+pub fn save_recent_to(dir: &Path, paths: &[PathBuf]) -> Result<(), String> {
+    let limited: Vec<PathBuf> = paths.iter().take(MAX_RECENT_FILES).cloned().collect();
+    let json = encode_recent_json(&limited);
+    write_text_atomic(&dir.join(RECENT_FILE_NAME), &json)
+}
+
+pub fn load_session_from(dir: &Path) -> SessionSnapshot {
+    let path = dir.join(SESSION_FILE_NAME);
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return SessionSnapshot::default();
+    };
+    parse_session_json(&text).unwrap_or_default()
+}
+
+pub fn save_session_to(dir: &Path, session: &SessionSnapshot) -> Result<(), String> {
+    let json = encode_session_json(session);
+    write_text_atomic(&dir.join(SESSION_FILE_NAME), &json)
+}
+
+pub fn encode_recent_json(paths: &[PathBuf]) -> String {
+    let mut out = String::from("{\n  \"paths\": [");
+    encode_path_array(&mut out, paths);
+    out.push_str("\n  ]\n}\n");
+    out
+}
+
+pub fn encode_session_json(session: &SessionSnapshot) -> String {
+    let mut out = String::from("{\n  \"tabs\": [");
+    encode_path_array(&mut out, &session.tabs);
+    let _ = write!(
+        out,
+        "\n  ],\n  \"active_index\": {}\n}}\n",
+        session.active_index
+    );
+    out
+}
+
+fn encode_path_array(out: &mut String, paths: &[PathBuf]) {
+    for (idx, path) in paths.iter().enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        out.push_str("\n    ");
+        push_json_string(out, &path.to_string_lossy());
+    }
+}
+
+pub fn push_json_string(out: &mut String, s: &str) {
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0C}' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+pub fn parse_recent_json(input: &str) -> Option<RecentFiles> {
+    let mut p = JsonParser::new(input);
+    let mut paths: Option<Vec<PathBuf>> = None;
+    p.parse_object(|key, parser| {
+        if key == "paths" {
+            paths = Some(
+                parser
+                    .parse_string_array()?
+                    .into_iter()
+                    .map(PathBuf::from)
+                    .collect(),
+            );
+        } else {
+            parser.skip_value()?;
+        }
+        Some(())
+    })?;
+    Some(RecentFiles {
+        paths: paths.unwrap_or_default(),
+    })
+}
+
+pub fn parse_session_json(input: &str) -> Option<SessionSnapshot> {
+    let mut p = JsonParser::new(input);
+    let mut tabs: Option<Vec<PathBuf>> = None;
+    let mut active_index: Option<usize> = None;
+    p.parse_object(|key, parser| {
+        match key.as_str() {
+            "tabs" => {
+                tabs = Some(
+                    parser
+                        .parse_string_array()?
+                        .into_iter()
+                        .map(PathBuf::from)
+                        .collect(),
+                );
+            }
+            "active_index" => {
+                active_index = Some(parser.parse_usize()?);
+            }
+            _ => parser.skip_value()?,
+        }
+        Some(())
+    })?;
+    Some(SessionSnapshot {
+        tabs: tabs.unwrap_or_default(),
+        active_index: active_index.unwrap_or(0),
+    })
+}
+
+struct JsonParser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> JsonParser<'a> {
+    fn new(input: &'a str) -> Self {
+        Self {
+            bytes: input.as_bytes(),
+            pos: 0,
+        }
+    }
+
+    fn skip_ws(&mut self) {
+        while let Some(&b) = self.bytes.get(self.pos) {
+            if matches!(b, b' ' | b'\n' | b'\r' | b'\t') {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn peek(&mut self) -> Option<u8> {
+        self.skip_ws();
+        self.bytes.get(self.pos).copied()
+    }
+
+    fn next_byte(&mut self) -> Option<u8> {
+        let b = self.bytes.get(self.pos).copied()?;
+        self.pos += 1;
+        Some(b)
+    }
+
+    fn expect_byte(&mut self, expected: u8) -> Option<()> {
+        self.skip_ws();
+        if self.bytes.get(self.pos).copied() == Some(expected) {
+            self.pos += 1;
+            Some(())
+        } else {
+            None
+        }
+    }
+
+    fn parse_object(
+        &mut self,
+        mut on_field: impl FnMut(String, &mut Self) -> Option<()>,
+    ) -> Option<()> {
+        self.expect_byte(b'{')?;
+        if self.peek() == Some(b'}') {
+            self.pos += 1;
+            return Some(());
+        }
+        loop {
+            let key = self.parse_string()?;
+            self.expect_byte(b':')?;
+            on_field(key, self)?;
+            match self.peek()? {
+                b',' => self.pos += 1,
+                b'}' => {
+                    self.pos += 1;
+                    return Some(());
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    fn parse_string_array(&mut self) -> Option<Vec<String>> {
+        self.expect_byte(b'[')?;
+        let mut items = Vec::new();
+        if self.peek() == Some(b']') {
+            self.pos += 1;
+            return Some(items);
+        }
+        loop {
+            items.push(self.parse_string()?);
+            match self.peek()? {
+                b',' => self.pos += 1,
+                b']' => {
+                    self.pos += 1;
+                    return Some(items);
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    fn parse_usize(&mut self) -> Option<usize> {
+        self.skip_ws();
+        let start = self.pos;
+        while let Some(&b) = self.bytes.get(self.pos) {
+            if b.is_ascii_digit() {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+        if self.pos == start {
+            return None;
+        }
+        let s = std::str::from_utf8(self.bytes.get(start..self.pos)?).ok()?;
+        s.parse::<usize>().ok()
+    }
+
+    fn parse_string(&mut self) -> Option<String> {
+        self.expect_byte(b'"')?;
+        let mut out = String::new();
+        while let Some(b) = self.next_byte() {
+            match b {
+                b'"' => return Some(out),
+                b'\\' => {
+                    let esc = self.next_byte()?;
+                    match esc {
+                        b'"' => out.push('"'),
+                        b'\\' => out.push('\\'),
+                        b'/' => out.push('/'),
+                        b'b' => out.push('\u{08}'),
+                        b'f' => out.push('\u{0C}'),
+                        b'n' => out.push('\n'),
+                        b'r' => out.push('\r'),
+                        b't' => out.push('\t'),
+                        b'u' => {
+                            let code = self.parse_hex4()?;
+                            if (0xD800..=0xDBFF).contains(&code) {
+                                // Surrogate pair
+                                if self.next_byte() != Some(b'\\') || self.next_byte() != Some(b'u')
+                                {
+                                    return None;
+                                }
+                                let low = self.parse_hex4()?;
+                                if !(0xDC00..=0xDFFF).contains(&low) {
+                                    return None;
+                                }
+                                let combined = 0x10000
+                                    + (((code as u32 - 0xD800) << 10) | (low as u32 - 0xDC00));
+                                out.push(char::from_u32(combined)?);
+                            } else {
+                                out.push(char::from_u32(code as u32)?);
+                            }
+                        }
+                        _ => return None,
+                    }
+                }
+                _ if b < 0x20 => return None,
+                first if first < 0x80 => out.push(first as char),
+                first => {
+                    // Đọc đủ UTF-8 sequence từ slice gốc.
+                    let start = self.pos - 1;
+                    let width = if first & 0xE0 == 0xC0 {
+                        2
+                    } else if first & 0xF0 == 0xE0 {
+                        3
+                    } else if first & 0xF8 == 0xF0 {
+                        4
+                    } else {
+                        return None;
+                    };
+                    let end = start + width;
+                    let slice = self.bytes.get(start..end)?;
+                    let s = std::str::from_utf8(slice).ok()?;
+                    out.push_str(s);
+                    self.pos = end;
+                }
+            }
+        }
+        None
+    }
+
+    fn parse_hex4(&mut self) -> Option<u16> {
+        let slice = self.bytes.get(self.pos..self.pos + 4)?;
+        let s = std::str::from_utf8(slice).ok()?;
+        let val = u16::from_str_radix(s, 16).ok()?;
+        self.pos += 4;
+        Some(val)
+    }
+
+    fn skip_value(&mut self) -> Option<()> {
+        match self.peek()? {
+            b'"' => {
+                let _ = self.parse_string()?;
+                Some(())
+            }
+            b'{' => self.parse_object(|_, p| p.skip_value()),
+            b'[' => {
+                self.expect_byte(b'[')?;
+                if self.peek() == Some(b']') {
+                    self.pos += 1;
+                    return Some(());
+                }
+                loop {
+                    self.skip_value()?;
+                    match self.peek()? {
+                        b',' => self.pos += 1,
+                        b']' => {
+                            self.pos += 1;
+                            return Some(());
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+            b't' => {
+                if self.bytes.get(self.pos..self.pos + 4) == Some(b"true") {
+                    self.pos += 4;
+                    Some(())
+                } else {
+                    None
+                }
+            }
+            b'f' => {
+                if self.bytes.get(self.pos..self.pos + 5) == Some(b"false") {
+                    self.pos += 5;
+                    Some(())
+                } else {
+                    None
+                }
+            }
+            b'n' => {
+                if self.bytes.get(self.pos..self.pos + 4) == Some(b"null") {
+                    self.pos += 4;
+                    Some(())
+                } else {
+                    None
+                }
+            }
+            b'-' | b'0'..=b'9' => {
+                while let Some(&b) = self.bytes.get(self.pos) {
+                    if matches!(b, b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9') {
+                        self.pos += 1;
+                    } else {
+                        break;
+                    }
+                }
+                Some(())
+            }
+            _ => None,
+        }
+    }
+}
+
+fn write_text_atomic(target: &Path, text: &str) -> Result<(), String> {
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Không tạo được thư mục {}: {e}", parent.display()))?;
+    }
+    let file_name = target
+        .file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .unwrap_or("state.json");
+    let tmp = target.with_file_name(format!("{file_name}.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, text.as_bytes())
+        .map_err(|e| format!("Không ghi được tệp {}: {e}", tmp.display()))?;
+    if let Err(rename_err) = std::fs::rename(&tmp, target) {
+        let _ = std::fs::remove_file(&tmp);
+        std::fs::write(target, text.as_bytes()).map_err(|write_err| {
+            format!(
+                "Không lưu được tệp {} ({rename_err}; {write_err})",
+                target.display()
+            )
+        })?;
+    }
+    Ok(())
+}

@@ -1,9 +1,18 @@
 //! Điểm vào eframe::App duy nhất của NexOffice (Kiến trúc Mức C).
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
 
+mod graphics;
+mod single_instance;
+
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use eframe::egui;
-use nexoffice_host::{ModuleKind, NexHostState};
+use nexoffice_host::{ModuleKind, NexDocumentModule, NexHostState, default_data_dir};
 use nexoffice_mod_deck::DeckModule;
 use nexoffice_mod_pdf::PdfModule;
 use nexoffice_mod_sheet::{SheetModule, default_services};
@@ -11,61 +20,102 @@ use nexoffice_mod_word::WordModule;
 
 pub struct NexOfficeApp {
     host: NexHostState,
+    ipc_server: Option<single_instance::Server>,
 }
 
 impl NexOfficeApp {
-    fn new(ctx: &egui::Context, initial_files: Vec<PathBuf>) -> Self {
+    fn new(
+        ctx: &egui::Context,
+        initial_files: Vec<PathBuf>,
+        ipc_server: Option<single_instance::Server>,
+    ) -> Self {
         let mut host = NexHostState::default();
+        host.set_data_dir(default_data_dir());
+
         host.register_opener(
             ModuleKind::Sheet,
             Box::new(|_ctx, path| {
                 SheetModule::open(path, default_services())
-                    .map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)
+                    .map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
             }),
         );
         host.register_opener(
             ModuleKind::Word,
             Box::new(|ctx, path| {
-                WordModule::open(ctx, path)
-                    .map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)
+                WordModule::open(ctx, path).map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
             }),
         );
         host.register_opener(
             ModuleKind::Pdf,
             Box::new(|ctx, path| {
-                PdfModule::open(ctx, path)
-                    .map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)
+                PdfModule::open(ctx, path).map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
             }),
         );
         host.register_opener(
             ModuleKind::Deck,
             Box::new(|ctx, path| {
-                DeckModule::open(ctx, path)
-                    .map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)
+                DeckModule::open(ctx, path).map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
             }),
         );
-        host.set_picker(Box::new(|| {
-            rfd::FileDialog::new()
-                .add_filter(
-                    "Tài liệu Office / PDF",
-                    &[
-                        "xlsx", "xlsm", "xls", "ods", "csv", "docx", "doc", "rtf", "md", "odt",
-                        "pptx", "ppt", "odp", "pdf",
-                    ],
-                )
-                .pick_file()
+
+        host.register_blank_creator(
+            ModuleKind::Sheet,
+            Box::new(|_ctx| {
+                Ok(Box::new(SheetModule::new_blank(default_services()))
+                    as Box<dyn NexDocumentModule>)
+            }),
+        );
+        host.register_blank_creator(
+            ModuleKind::Word,
+            Box::new(|ctx| Ok(Box::new(WordModule::new_blank(ctx)) as Box<dyn NexDocumentModule>)),
+        );
+
+        host.set_picker_with_frame(Box::new(|frame| {
+            let mut dialog = rfd::FileDialog::new().add_filter(
+                "Tài liệu Office / PDF",
+                &[
+                    "xlsx", "xlsm", "xls", "ods", "csv", "docx", "doc", "rtf", "md", "odt", "pptx",
+                    "ppt", "odp", "pdf",
+                ],
+            );
+            if let Some(parent) = frame {
+                dialog = dialog.set_parent(parent);
+            }
+            dialog.pick_file()
         }));
-        for path in initial_files {
-            // Lỗi mở tệp dòng lệnh hiện ở thanh thông báo của host ở khung hình đầu.
-            let _ = host.open_path(ctx, &path);
+
+        if let Some(ref server) = ipc_server {
+            server.bind_context(ctx);
         }
-        Self { host }
+
+        let restore_errors = host.restore_session(ctx);
+        if !restore_errors.is_empty() {
+            host.set_notice(restore_errors.join(" | "));
+        }
+        for path in initial_files {
+            host.open_path_or_notice(ctx, &path);
+        }
+
+        Self { host, ipc_server }
     }
 }
 
 impl eframe::App for NexOfficeApp {
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.host.run_logic_all(ctx);
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if let Some(ref server) = self.ipc_server {
+            let messages = server.drain();
+            let mut should_focus = false;
+            for msg in messages {
+                should_focus |= msg.focus || !msg.files.is_empty();
+                for path in msg.files {
+                    self.host.open_path_or_notice(ctx, &path);
+                }
+            }
+            if should_focus {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+        }
+        self.host.run_logic_with_frame(ctx, Some(frame));
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -75,23 +125,67 @@ impl eframe::App for NexOfficeApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         // Runtime craft-ui: một lần mỗi khung hình, đầu pass UI, dùng chung cho mọi module.
         gridcraft_ui_egui::framework::before_ui(ui.ctx(), &*frame);
-        self.host.render_ui(ui);
+        self.host.render_ui_with_frame(ui, Some(frame));
+    }
+
+    fn on_exit(&mut self) {
+        let _ = self.host.save_session();
     }
 }
 
-fn main() -> eframe::Result {
-    let files: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    let options = eframe::NativeOptions::default();
+fn run_with_renderer(
+    renderer: eframe::Renderer,
+    choice: graphics::RendererChoice,
+    files: Vec<PathBuf>,
+    ipc_server: Rc<RefCell<Option<single_instance::Server>>>,
+    started: Rc<Cell<bool>>,
+) -> eframe::Result {
+    let options = graphics::native_options(renderer, choice);
     eframe::run_native(
         "NexOffice",
         options,
         Box::new(move |cc| {
+            started.set(true);
             // Runtime khung của craft-ui cài một lần cho Context duy nhất; GridCraft là module đầu tiên.
             if let Err(e) = gridcraft_ui_egui::framework::install(&cc.egui_ctx) {
                 eprintln!("NexOffice: {e}");
             }
             gridcraft_ui_egui::SheetApp::setup_context(&cc.egui_ctx, false);
-            Ok(Box::new(NexOfficeApp::new(&cc.egui_ctx, files)))
+            let server = ipc_server.borrow_mut().take();
+            Ok(Box::new(NexOfficeApp::new(&cc.egui_ctx, files, server)))
         }),
     )
+}
+
+fn main() -> eframe::Result {
+    let raw_files: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    let files = single_instance::absolutize(&raw_files);
+
+    let ipc_server = Rc::new(RefCell::new(match single_instance::claim(&files) {
+        single_instance::Claim::HandedOff => return Ok(()),
+        single_instance::Claim::Primary(server) => Some(server),
+        single_instance::Claim::Alone => None,
+    }));
+
+    let choice = graphics::renderer_choice(std::env::var("NEXOFFICE_RENDERER").ok().as_deref());
+    let first = graphics::initial_renderer(choice);
+    let started = Rc::new(Cell::new(false));
+    let result = run_with_renderer(
+        first,
+        choice,
+        files.clone(),
+        Rc::clone(&ipc_server),
+        Rc::clone(&started),
+    );
+
+    match result {
+        Err(ref err)
+            if matches!(err, eframe::Error::Wgpu(_))
+                && graphics::should_retry_with_glow(choice, started.get()) =>
+        {
+            eprintln!("NexOffice: wgpu khởi tạo thất bại ({err}), chuyển sang OpenGL (Glow)...");
+            run_with_renderer(eframe::Renderer::Glow, choice, files, ipc_server, started)
+        }
+        other => other,
+    }
 }

@@ -6,8 +6,8 @@ rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-eframe = { workspace = true }
-egui = { workspace = true }
+eframe = { workspace = true, features = ["default_fonts", "wgpu", "glow", "accesskit", "wayland", "x11", "clipboard"] }
+egui = { workspace = true, features = ["default_fonts", "monochrome_emoji_fonts"] }
 rfd = { workspace = true }
 nexoffice-host = { path = "../../crates/nexoffice-host" }
 nexoffice-mod-sheet = { path = "../../crates/nexoffice-mod-sheet" }
