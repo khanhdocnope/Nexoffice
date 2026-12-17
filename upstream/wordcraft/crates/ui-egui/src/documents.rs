@@ -149,8 +149,7 @@ impl WordApp {
         let decode = |bytes: &[u8]| -> Option<ClipboardImage> {
             let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?.into_rgba8();
             let (w, h) = img.dimensions();
-            let (w, h) = (w as usize, h as usize);
-            if w == 0 || h == 0 || w > 16_000 || h > 16_000 || w.saturating_mul(h) > 50_000_000 {
+            if w == 0 || h == 0 || w > 16_000 || h > 16_000 || u64::from(w).saturating_mul(u64::from(h)) > 50_000_000 {
                 return None;
             }
             Some(ClipboardImage { width: w, height: h, rgba: img.into_raw() })
