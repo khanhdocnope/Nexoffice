@@ -283,6 +283,17 @@ impl NexDocumentModule for SheetModule {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         self.app.raw_input_hook(ctx, raw);
     }
+    fn set_language(&mut self, pref: &str) {
+        let trimmed = pref.trim();
+        let lang = if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+            gridcraft_ui_egui::i18n::Language::system()
+        } else {
+            gridcraft_ui_egui::i18n::Language::parse(trimmed)
+                .unwrap_or(gridcraft_ui_egui::i18n::Language::En)
+        };
+        self.app.ui.language = lang;
+        prefs::save_prefs(&self.app);
+    }
 }
 
 #[cfg(test)]

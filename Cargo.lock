@@ -6674,6 +6674,19 @@ dependencies = [
 [[package]]
 name = "nexoffice-cli"
 version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "craft-jsonrpc",
+ "craft-mcp-server",
+ "deckcraft-engine",
+ "deckcraft-mcp",
+ "gridcraft-engine",
+ "gridcraft-mcp",
+ "pdfcraft-automation",
+ "serde_json",
+ "wordcraft-engine",
+ "wordcraft-mcp",
+]
 
 [[package]]
 name = "nexoffice-host"
@@ -6681,6 +6694,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "egui",
+ "sys-locale",
 ]
 
 [[package]]
@@ -6688,20 +6702,27 @@ name = "nexoffice-mod-deck"
 version = "0.1.0"
 dependencies = [
  "craft",
+ "deckcraft-engine",
  "deckcraft-ui-egui",
  "eframe",
  "egui",
  "nexoffice-host",
+ "serde_json",
 ]
 
 [[package]]
 name = "nexoffice-mod-pdf"
 version = "0.1.0"
 dependencies = [
+ "craft",
  "eframe",
  "egui",
  "nexoffice-host",
+ "pdfcraft-engine",
+ "pdfcraft-ocr",
  "pdfcraft-ui-egui",
+ "sha2 0.11.3",
+ "ureq",
 ]
 
 [[package]]

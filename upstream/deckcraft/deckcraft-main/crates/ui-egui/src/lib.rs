@@ -269,6 +269,8 @@ pub struct SlideApp {
     left: bool,
     /// A host owns the runtime and the close path (patch 003).
     embedded: bool,
+    // nex: patch 003 — distinct shell key when hosted inside a NexOffice tab.
+    shell_key: craft::ui::runtime::env::WindowKey,
 }
 
 #[cfg(test)]

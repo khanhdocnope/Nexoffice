@@ -113,10 +113,15 @@ impl SlideApp {
     /// install, no close path in [`Self::logic`] (the host asks about unsaved changes through
     /// [`Self::is_dirty`] and [`Self::save_active_for_host`]), settings in memory.
     pub fn new_embedded(ctx: &egui::Context, host: craft::host::Host) -> Result<Self, AppError> {
+        Self::new_embedded_in(ctx, host, craft::settings::Location::Memory)
+    }
+
+    /// Embedded [`SlideApp`] with an explicit settings location (e.g. `%LOCALAPPDATA%\NexOffice\deck`).
+    pub fn new_embedded_in(ctx: &egui::Context, host: craft::host::Host, settings: craft::settings::Location) -> Result<Self, AppError> {
         let parts = Parts {
             install: None,
             host,
-            settings: craft::settings::Location::Memory,
+            settings,
             intake: None,
             audio_out: None,
             control: None,
@@ -139,7 +144,9 @@ impl SlideApp {
 
         let mut options = craft::settings::OpenOptions::<crate::settings::DeckSettings>::new(location);
         #[cfg(not(target_arch = "wasm32"))]
-        {
+        if let craft::settings::Location::Dir(dir) = &options.location {
+            options.legacy = crate::settings::legacy(dir);
+        } else {
             use craft::settings::Settings as _;
             let portable = craft::settings::Portable {
                 markers: crate::settings::DeckSettings::PORTABLE_MARKERS,
@@ -254,6 +261,13 @@ impl SlideApp {
             at_exit,
             left: false,
             embedded,
+            shell_key: if embedded {
+                static NEXT_EMBEDDED_SHELL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+                let id = NEXT_EMBEDDED_SHELL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                craft::ui::runtime::env::WindowKey::new(format!("deck-tab-{id}"))
+            } else {
+                WindowKey::main()
+            },
         };
         for error in report.section_errors {
             app.notify(format!("{}: {}", error.section, error.message));
@@ -431,7 +445,8 @@ impl SlideApp {
             root.values.set(craft::ui::primitives::FlagMark::Wave);
             root.values.set(super::state::editor_zoom_scheme(ctx.pixels_per_point()));
             let mut input = FrameInput::new(root).commands(commands);
-            input.host = craft::host::Host::try_of_ctx(ctx);
+            // nex: patch 003 — trong host NexOffice, dùng host riêng của Deck thay vì lookup theo ctx chung.
+            input.host = if self.embedded { Some(self.host.clone()) } else { craft::host::Host::try_of_ctx(ctx) };
             input
         });
     }
@@ -490,7 +505,9 @@ impl SlideApp {
         let host_lang = crate::i18n::host_lang(lang);
         if self.host.i18n().is_some() && self.host.lang() != host_lang {
             self.host = self.host.with_lang(host_lang);
-            self.host.clone().install(&ctx);
+            if !self.embedded {
+                self.host.clone().install(&ctx);
+            }
         }
         let started = craft::platform::clock::monotonic_ms();
         self.media.sync_video_textures(&ctx);
@@ -511,7 +528,9 @@ impl SlideApp {
         };
         let page_scope = if show_page { show::SHOW_SCOPE } else { craft::menu::ribbon::BackstageCommands::SCOPE };
         let editor = !show_page && self.backstage.is_none() && self.session.active().is_some();
-        AppShell::new(WindowKey::main())
+        // nex: patch 003 — distinct shell key and AppShell::embedded when hosted inside a NexOffice tab.
+        let shell = if self.embedded { AppShell::embedded(self.shell_key.clone()) } else { AppShell::new(WindowKey::main()) };
+        shell
             .title_bar(|_| None, |ui, cx, app| ribbon::title_bar(app, ui, cx))
             .top(Slot::new("ribbon").label("Ribbon").visible(editor).size(SlotSize::Content), |_| None, |ui, _, app| ribbon::show(app, ui))
             .status(editor, |_| None, |ui, _, app| status::status_bar(app, ui))

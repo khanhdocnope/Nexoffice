@@ -19,7 +19,9 @@ impl PdfCraftApp {
         // next frame. Asking the policy again when nothing changed would re-read the platform each frame.
         if self.applied_title_bar != Some(self.title_bar_choice) {
             self.applied_title_bar = Some(self.title_bar_choice);
-            self.set_title_bar_choice(ctx, self.title_bar_choice);
+            if !self.embedded {
+                self.set_title_bar_choice(ctx, self.title_bar_choice);
+            }
         }
         self.control_before_input(ctx);
         let typing_refused = std::mem::take(&mut self.typing_refused);

@@ -8,6 +8,7 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 egui = { workspace = true }
 eframe = { workspace = true }
+sys-locale = { workspace = true }
 
 [lints]
 workspace = true

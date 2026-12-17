@@ -7,6 +7,68 @@ use std::path::{Path, PathBuf};
 pub const MAX_RECENT_FILES: usize = 20;
 const RECENT_FILE_NAME: &str = "recent_files.json";
 const SESSION_FILE_NAME: &str = "session.json";
+const SETTINGS_FILE_NAME: &str = "settings.json";
+
+/// Lựa chọn ngôn ngữ giao diện toàn cục của NexOffice.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HostLanguage {
+    #[default]
+    Auto,
+    En,
+    Vi,
+}
+
+impl HostLanguage {
+    pub fn as_pref(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::En => "en",
+            Self::Vi => "vi",
+        }
+    }
+
+    pub fn from_pref(pref: &str) -> Self {
+        let head = pref
+            .trim()
+            .split(['-', '_'])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        match head.as_str() {
+            "vi" => Self::Vi,
+            "en" => Self::En,
+            _ => Self::Auto,
+        }
+    }
+
+    /// Phân giải thành mã ngôn ngữ thực tế (`"vi"` hoặc `"en"`), tự dò theo hệ điều hành khi `Auto`.
+    pub fn effective(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::Vi => "vi",
+            Self::Auto => resolve_system_language_for_tag(sys_locale::get_locale().as_deref()),
+        }
+    }
+}
+
+/// Phân giải thẻ ngôn ngữ BCP 47 hệ thống thành `"vi"` hoặc `"en"`.
+pub fn resolve_system_language_for_tag(tag: Option<&str>) -> &'static str {
+    let Some(raw) = tag else {
+        return "en";
+    };
+    let head = raw
+        .trim()
+        .split(['-', '_', '.'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if head == "vi" { "vi" } else { "en" }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HostSettings {
+    pub language: HostLanguage,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentFiles {
@@ -88,6 +150,19 @@ pub fn save_session_to(dir: &Path, session: &SessionSnapshot) -> Result<(), Stri
     write_text_atomic(&dir.join(SESSION_FILE_NAME), &json)
 }
 
+pub fn load_settings_from(dir: &Path) -> HostSettings {
+    let path = dir.join(SETTINGS_FILE_NAME);
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return HostSettings::default();
+    };
+    parse_settings_json(&text).unwrap_or_default()
+}
+
+pub fn save_settings_to(dir: &Path, settings: &HostSettings) -> Result<(), String> {
+    let json = encode_settings_json(settings);
+    write_text_atomic(&dir.join(SETTINGS_FILE_NAME), &json)
+}
+
 pub fn encode_recent_json(paths: &[PathBuf]) -> String {
     let mut out = String::from("{\n  \"paths\": [");
     encode_path_array(&mut out, paths);
@@ -103,6 +178,13 @@ pub fn encode_session_json(session: &SessionSnapshot) -> String {
         "\n  ],\n  \"active_index\": {}\n}}\n",
         session.active_index
     );
+    out
+}
+
+pub fn encode_settings_json(settings: &HostSettings) -> String {
+    let mut out = String::from("{\n  \"language\": ");
+    push_json_string(&mut out, settings.language.as_pref());
+    out.push_str("\n}\n");
     out
 }
 
@@ -183,6 +265,22 @@ pub fn parse_session_json(input: &str) -> Option<SessionSnapshot> {
     Some(SessionSnapshot {
         tabs: tabs.unwrap_or_default(),
         active_index: active_index.unwrap_or(0),
+    })
+}
+
+pub fn parse_settings_json(input: &str) -> Option<HostSettings> {
+    let mut p = JsonParser::new(input);
+    let mut language: Option<HostLanguage> = None;
+    p.parse_object(|key, parser| {
+        if key == "language" {
+            language = Some(HostLanguage::from_pref(&parser.parse_string()?));
+        } else {
+            parser.skip_value()?;
+        }
+        Some(())
+    })?;
+    Some(HostSettings {
+        language: language.unwrap_or_default(),
     })
 }
 

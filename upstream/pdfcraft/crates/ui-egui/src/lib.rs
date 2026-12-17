@@ -821,8 +821,10 @@ pub struct PdfCraftApp {
     pub(crate) startup_files: Vec<(String, std::sync::Arc<[u8]>)>,
     /// The home screen's community card was closed; it comes back next launch (not remembered).
     pub community_card_closed: bool,
-    /// Embedded mode (web iframe with `?embedded`): hides external community links (#2490).
+    /// Embedded mode (web iframe with `?embedded` or NexOffice host tab): hides nested tabs/community links (#2490).
     pub embedded: bool,
+    // nex: patch 003 — distinct shell key when hosted inside a NexOffice tab.
+    pub(crate) shell_key: craft::ui::runtime::env::WindowKey,
     /// What draws the window, for the About window's Copy button (`GPU, name (backend, type)`); the host
     /// sets it once the graphics are up, and a headless run leaves it unknown.
     pub renderer: Option<String>,

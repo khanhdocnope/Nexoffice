@@ -60,8 +60,8 @@ jobs:
           Write-Host "OK: craft-update is excluded from nexoffice"
       - name: Cargo check nexoffice (offline features)
         run: cargo check -p nexoffice -p nexoffice-cli --locked
-      - name: Run host tests
-        run: cargo test -p nexoffice-host --locked
+      - name: Run NexOffice tests
+        run: cargo test -p nexoffice-host -p nexoffice-mod-sheet -p nexoffice-mod-word -p nexoffice-mod-deck -p nexoffice-mod-pdf -p nexoffice-cli --locked
 
   build-nexoffice:
     name: Build nexoffice.exe

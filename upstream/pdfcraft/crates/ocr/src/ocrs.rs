@@ -53,7 +53,19 @@ pub struct Models {
     pub recognition: PathBuf,
 }
 
+static EXTRA_MODEL_DIRS: std::sync::OnceLock<std::sync::Mutex<Vec<PathBuf>>> = std::sync::OnceLock::new();
+
 impl Models {
+    /// Register an extra local directory (e.g. `%LOCALAPPDATA%\NexOffice\pdf\models`) for [`Models::find`].
+    // nex: patch 003 — không cần `set_var` không an toàn; tìm trong thư mục dữ liệu NexOffice.
+    pub fn register_extra_dir(dir: PathBuf) {
+        let store = EXTRA_MODEL_DIRS.get_or_init(|| std::sync::Mutex::new(Vec::new()));
+        let mut guard = store.lock().unwrap_or_else(|e| e.into_inner());
+        if !guard.iter().any(|existing| existing == &dir) {
+            guard.push(dir);
+        }
+    }
+
     pub fn dirs_beside_exe(exe_dir: &Path) -> Vec<PathBuf> {
         vec![exe_dir.join("models"), exe_dir.join("../Resources/models"), exe_dir.join("../share/pdfcraft/models")]
     }
@@ -67,7 +79,7 @@ impl Models {
         })
     }
 
-    /// Look for the models: `$PDFCRAFT_MODELS`, then `models/` beside the executable (and
+    /// Look for the models: `$PDFCRAFT_MODELS`, registered app dirs, then `models/` beside the executable (and
     /// `Resources/models` in a macOS bundle), then the source tree's `assets/models/`.
     pub fn find() -> Option<Models> {
         Self::search_dirs().iter().find_map(|d| Self::in_dir(d))
@@ -78,6 +90,10 @@ impl Models {
         let mut dirs = Vec::new();
         if let Some(d) = std::env::var_os("PDFCRAFT_MODELS") {
             dirs.push(PathBuf::from(d));
+        }
+        if let Some(store) = EXTRA_MODEL_DIRS.get() {
+            let guard = store.lock().unwrap_or_else(|e| e.into_inner());
+            dirs.extend(guard.iter().cloned());
         }
         if let Some(exe) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
             dirs.extend(Self::dirs_beside_exe(&exe));

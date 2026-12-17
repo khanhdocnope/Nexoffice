@@ -5,5 +5,18 @@ edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 
+[dependencies]
+base64 = { workspace = true }
+craft-jsonrpc = { workspace = true }
+craft-mcp-server = { workspace = true }
+deckcraft-engine = { workspace = true }
+deckcraft-mcp = { path = "../../upstream/deckcraft/deckcraft-main/crates/mcp" }
+gridcraft-engine = { workspace = true }
+gridcraft-mcp = { path = "../../upstream/gridcraft/crates/mcp" }
+pdfcraft-automation = { path = "../../upstream/pdfcraft/crates/automation", default-features = false, features = ["mcp"] }
+serde_json = { workspace = true }
+wordcraft-engine = { path = "../../upstream/wordcraft/crates/engine", default-features = false }
+wordcraft-mcp = { path = "../../upstream/wordcraft/crates/mcp", default-features = false }
+
 [lints]
 workspace = true

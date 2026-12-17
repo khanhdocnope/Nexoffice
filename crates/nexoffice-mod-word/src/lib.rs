@@ -388,6 +388,10 @@ impl NexDocumentModule for WordModule {
     fn accepts_dropped_files(&self) -> bool {
         false
     }
+
+    fn set_language(&mut self, pref: &str) {
+        let _ = WordModule::set_language(self, pref);
+    }
 }
 
 #[cfg(test)]

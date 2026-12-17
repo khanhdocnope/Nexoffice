@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 
-pub use persistence::{SessionSnapshot, default_data_dir};
+pub use persistence::{HostLanguage, HostSettings, SessionSnapshot, default_data_dir};
 
 /// Re-export `eframe::Frame` so module adapters (e.g. Sheet) can name the parent frame type
 /// without adding `eframe` to their own `Cargo.toml` / `Cargo.lock`.
@@ -59,11 +59,24 @@ pub enum ModuleKind {
 
 impl ModuleKind {
     pub fn new_label(self) -> &'static str {
-        match self {
-            Self::Sheet => "Bảng tính mới (.xlsx)",
-            Self::Deck => "Trình chiếu mới (.pptx)",
-            Self::Word => "Văn bản mới (.docx)",
-            Self::Pdf => "Tài liệu PDF mới (.pdf)",
+        self.new_label_for("vi")
+    }
+
+    pub fn new_label_for(self, lang: &str) -> &'static str {
+        if lang == "en" {
+            match self {
+                Self::Sheet => "New Spreadsheet (.xlsx)",
+                Self::Deck => "New Presentation (.pptx)",
+                Self::Word => "New Document (.docx)",
+                Self::Pdf => "New PDF Document (.pdf)",
+            }
+        } else {
+            match self {
+                Self::Sheet => "Bảng tính mới (.xlsx)",
+                Self::Deck => "Trình chiếu mới (.pptx)",
+                Self::Word => "Văn bản mới (.docx)",
+                Self::Pdf => "Tài liệu PDF mới (.pdf)",
+            }
         }
     }
 }
@@ -97,6 +110,17 @@ pub type PickerFn = Box<dyn Fn() -> Option<PathBuf>>;
 
 /// Hộp thoại chọn tệp có truyền `&eframe::Frame` làm cửa sổ cha.
 pub type PickerWithFrameFn = Box<dyn Fn(Option<&eframe::Frame>) -> Option<PathBuf>>;
+
+/// Hành động cài mô hình OCR (do người dùng bấm xác nhận rõ ràng).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OcrInstallAction {
+    DownloadOnline,
+    InstallLocalDir,
+}
+
+/// Callback cài mô hình OCR do tầng app (`nexoffice`) đăng ký.
+pub type OcrInstallerFn =
+    Box<dyn Fn(OcrInstallAction, Option<&eframe::Frame>) -> Result<String, String>>;
 
 /// Trait chuẩn để mỗi module (sheet, deck, word, pdf) gắn vào một egui::Context duy nhất.
 pub trait NexDocumentModule {
@@ -138,6 +162,8 @@ pub trait NexDocumentModule {
     fn set_parent_frame(&mut self, _frame: Option<&eframe::Frame>) {}
     /// Chuyển tiếp `raw_input_hook` của eframe tới module đang hiển thị.
     fn raw_input_hook(&mut self, _ctx: &egui::Context, _raw: &mut egui::RawInput) {}
+    /// Cập nhật ngôn ngữ giao diện (`"auto"`, `"en"`, `"vi"`).
+    fn set_language(&mut self, _pref: &str) {}
     fn request_close(&mut self) -> CloseDecision {
         if self.is_dirty() {
             CloseDecision::HoldForPrompt
@@ -206,6 +232,11 @@ pub struct NexHostState {
     suppress_session_save: bool,
     /// Tiêu đề cửa sổ đã gửi lần cuối để tránh gửi `ViewportCommand::Title` lặp mỗi khung hình.
     last_window_title: Option<String>,
+    /// Ngôn ngữ giao diện toàn cục của NexOffice (`auto` | `en` | `vi`).
+    language: HostLanguage,
+    /// Callback cài đặt mô hình OCR (PDF) khi người dùng bấm đồng ý.
+    ocr_installer: Option<OcrInstallerFn>,
+    ocr_modal_open: bool,
 }
 
 impl Default for NexHostState {
@@ -230,12 +261,16 @@ impl Default for NexHostState {
             recent_files: Vec::new(),
             suppress_session_save: false,
             last_window_title: None,
+            language: HostLanguage::Auto,
+            ocr_installer: None,
+            ocr_modal_open: false,
         }
     }
 }
 
 impl NexHostState {
-    pub fn open_tab(&mut self, module: Box<dyn NexDocumentModule>) -> TabId {
+    pub fn open_tab(&mut self, mut module: Box<dyn NexDocumentModule>) -> TabId {
+        module.set_language(self.language.as_pref());
         if let Some(path) = module.file_path() {
             persistence::record_recent_path(&mut self.recent_files, path);
         }
@@ -277,6 +312,10 @@ impl NexHostState {
         self.picker = Some(picker);
     }
 
+    pub fn set_ocr_installer(&mut self, installer: OcrInstallerFn) {
+        self.ocr_installer = Some(installer);
+    }
+
     pub fn set_notice(&mut self, notice: impl Into<String>) {
         self.notice = Some(notice.into());
     }
@@ -285,12 +324,36 @@ impl NexHostState {
         self.notice = None;
     }
 
-    /// Bật/đổi thư mục lưu trữ JSON (`recent_files.json`, `session.json`) và nạp danh sách gần đây.
+    /// Bật/đổi thư mục lưu trữ JSON (`recent_files.json`, `session.json`, `settings.json`) và nạp cấu hình.
     pub fn set_data_dir(&mut self, dir: Option<PathBuf>) {
         self.data_dir = dir;
         if let Some(ref dir) = self.data_dir {
             self.recent_files = persistence::load_recent_from(dir);
+            self.language = persistence::load_settings_from(dir).language;
         }
+    }
+
+    /// Lựa chọn ngôn ngữ hiện tại của host (`Auto`, `En`, `Vi`).
+    pub fn language(&self) -> HostLanguage {
+        self.language
+    }
+
+    /// Mã ngôn ngữ đang áp dụng (`"vi"` hoặc `"en"`).
+    pub fn effective_language(&self) -> &'static str {
+        self.language.effective()
+    }
+
+    /// Đổi ngôn ngữ giao diện cho cả host lẫn mọi tab đang mở và lưu lại cấu hình.
+    pub fn set_language(&mut self, ctx: &egui::Context, choice: HostLanguage) {
+        self.language = choice;
+        let pref = choice.as_pref();
+        for tab in &mut self.tabs {
+            tab.module.set_language(pref);
+        }
+        if let Some(ref dir) = self.data_dir {
+            let _ = persistence::save_settings_to(dir, &HostSettings { language: choice });
+        }
+        ctx.request_repaint();
     }
 
     pub fn recent_files(&self) -> &[PathBuf] {
@@ -619,20 +682,31 @@ impl NexHostState {
             let mut new_kind: Option<ModuleKind> = None;
             let mut open_recent: Option<PathBuf> = None;
             let mut clear_recent = false;
+            let mut next_lang: Option<HostLanguage> = None;
             let has_active = self.active_tab().is_some();
+            let is_en = self.effective_language() == "en";
+            let ui_lang = if is_en { "en" } else { "vi" };
+            let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
 
             let tab_bar_resp = egui::Panel::top("nexoffice_tab_bar").show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.menu_button("Tệp", |ui| {
-                        if self.picker.is_some() && ui.button("Mở tệp... (Ctrl+O)").clicked() {
+                    ui.menu_button(txt("Tệp", "File"), |ui| {
+                        if self.picker.is_some()
+                            && ui
+                                .button(txt("Mở tệp... (Ctrl+O)", "Open... (Ctrl+O)"))
+                                .clicked()
+                        {
                             open_clicked = true;
                             ui.close();
                         }
-                        ui.menu_button("Mới", |ui| {
+                        ui.menu_button(txt("Mới", "New"), |ui| {
                             for kind in [ModuleKind::Sheet, ModuleKind::Word, ModuleKind::Deck] {
                                 let enabled = self.has_blank_creator(kind);
                                 if ui
-                                    .add_enabled(enabled, egui::Button::new(kind.new_label()))
+                                    .add_enabled(
+                                        enabled,
+                                        egui::Button::new(kind.new_label_for(ui_lang)),
+                                    )
                                     .clicked()
                                 {
                                     new_kind = Some(kind);
@@ -640,14 +714,17 @@ impl NexHostState {
                                 }
                             }
                             if self.has_blank_creator(ModuleKind::Pdf)
-                                && ui.button(ModuleKind::Pdf.new_label()).clicked()
+                                && ui.button(ModuleKind::Pdf.new_label_for(ui_lang)).clicked()
                             {
                                 new_kind = Some(ModuleKind::Pdf);
                                 ui.close();
                             }
                         });
                         if ui
-                            .add_enabled(has_active, egui::Button::new("Lưu (Ctrl+S)"))
+                            .add_enabled(
+                                has_active,
+                                egui::Button::new(txt("Lưu (Ctrl+S)", "Save (Ctrl+S)")),
+                            )
                             .clicked()
                         {
                             save_clicked = true;
@@ -656,16 +733,19 @@ impl NexHostState {
                         if ui
                             .add_enabled(
                                 has_active,
-                                egui::Button::new("Lưu thành... (Ctrl+Shift+S)"),
+                                egui::Button::new(txt(
+                                    "Lưu thành... (Ctrl+Shift+S)",
+                                    "Save As... (Ctrl+Shift+S)",
+                                )),
                             )
                             .clicked()
                         {
                             save_as_clicked = true;
                             ui.close();
                         }
-                        ui.menu_button("Gần đây", |ui| {
+                        ui.menu_button(txt("Gần đây", "Recent"), |ui| {
                             if self.recent_files.is_empty() {
-                                ui.label("Chưa có tệp gần đây");
+                                ui.label(txt("Chưa có tệp gần đây", "No recent files"));
                             } else {
                                 for path in &self.recent_files {
                                     let label = path
@@ -683,26 +763,48 @@ impl NexHostState {
                                     }
                                 }
                                 ui.separator();
-                                if ui.button("Xóa danh sách gần đây").clicked() {
+                                if ui
+                                    .button(txt("Xóa danh sách gần đây", "Clear recent files"))
+                                    .clicked()
+                                {
                                     clear_recent = true;
                                     ui.close();
                                 }
                             }
                         });
                         if ui
-                            .add_enabled(has_active, egui::Button::new("Đóng tab (Ctrl+W)"))
+                            .add_enabled(
+                                has_active,
+                                egui::Button::new(txt("Đóng tab (Ctrl+W)", "Close Tab (Ctrl+W)")),
+                            )
                             .clicked()
                         {
                             close = self.active_tab().map(|t| t.id);
                             ui.close();
                         }
+                        if self.ocr_installer.is_some() {
+                            ui.separator();
+                            if ui
+                                .button(txt(
+                                    "Cài mô hình OCR (PDF)...",
+                                    "Install PDF OCR Models...",
+                                ))
+                                .clicked()
+                            {
+                                self.ocr_modal_open = true;
+                                ui.close();
+                            }
+                        }
                     });
 
-                    ui.menu_button("Mới ▾", |ui| {
+                    ui.menu_button(txt("Mới ▾", "New ▾"), |ui| {
                         for kind in [ModuleKind::Sheet, ModuleKind::Word, ModuleKind::Deck] {
                             let enabled = self.has_blank_creator(kind);
                             if ui
-                                .add_enabled(enabled, egui::Button::new(kind.new_label()))
+                                .add_enabled(
+                                    enabled,
+                                    egui::Button::new(kind.new_label_for(ui_lang)),
+                                )
                                 .clicked()
                             {
                                 new_kind = Some(kind);
@@ -710,31 +812,68 @@ impl NexHostState {
                             }
                         }
                         if self.has_blank_creator(ModuleKind::Pdf)
-                            && ui.button(ModuleKind::Pdf.new_label()).clicked()
+                            && ui.button(ModuleKind::Pdf.new_label_for(ui_lang)).clicked()
                         {
                             new_kind = Some(ModuleKind::Pdf);
                             ui.close();
                         }
                     });
 
-                    if self.picker.is_some() && ui.button("Mở tệp...").clicked() {
+                    if self.picker.is_some() && ui.button(txt("Mở tệp...", "Open...")).clicked()
+                    {
                         open_clicked = true;
                     }
                     if has_active {
-                        if ui.button("Lưu").clicked() {
+                        if ui.button(txt("Lưu", "Save")).clicked() {
                             save_clicked = true;
                         }
-                        if ui.button("Lưu thành...").clicked() {
+                        if ui.button(txt("Lưu thành...", "Save As...")).clicked() {
                             save_as_clicked = true;
                         }
                     }
+                    ui.menu_button(
+                        match self.language {
+                            HostLanguage::Auto => txt("Ngôn ngữ: Tự động", "Lang: Auto"),
+                            HostLanguage::Vi => "VI",
+                            HostLanguage::En => "EN",
+                        },
+                        |ui| {
+                            if ui
+                                .selectable_label(
+                                    self.language == HostLanguage::Auto,
+                                    txt("Tự động (Windows)", "Auto (System)"),
+                                )
+                                .clicked()
+                            {
+                                next_lang = Some(HostLanguage::Auto);
+                                ui.close();
+                            }
+                            if ui
+                                .selectable_label(
+                                    self.language == HostLanguage::Vi,
+                                    "Tiếng Việt (VI)",
+                                )
+                                .clicked()
+                            {
+                                next_lang = Some(HostLanguage::Vi);
+                                ui.close();
+                            }
+                            if ui
+                                .selectable_label(self.language == HostLanguage::En, "English (EN)")
+                                .clicked()
+                            {
+                                next_lang = Some(HostLanguage::En);
+                                ui.close();
+                            }
+                        },
+                    );
                     ui.separator();
                     for (idx, tab) in self.tabs.iter().enumerate() {
                         let selected = idx == self.active_index;
                         let dirty_mark = if tab.module.is_dirty() { " *" } else { "" };
                         let title = tab.module.title();
                         let shown = if title.trim().is_empty() {
-                            "Chưa đặt tên"
+                            txt("Chưa đặt tên", "Untitled")
                         } else {
                             title
                         };
@@ -746,7 +885,11 @@ impl NexHostState {
                         if tab_resp.middle_clicked() {
                             close = Some(tab.id);
                         }
-                        if ui.small_button("x").on_hover_text("Đóng tab").clicked() {
+                        if ui
+                            .small_button("x")
+                            .on_hover_text(txt("Đóng tab", "Close Tab"))
+                            .clicked()
+                        {
                             close = Some(tab.id);
                         }
                         ui.separator();
@@ -760,7 +903,7 @@ impl NexHostState {
                 egui::Panel::bottom("nexoffice_notice").show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(text.as_str());
-                        if ui.button("Đóng").clicked() {
+                        if ui.button(txt("Đóng", "Close")).clicked() {
                             notice_dismissed = true;
                         }
                     });
@@ -780,10 +923,16 @@ impl NexHostState {
                 } else {
                     ui.vertical_centered(|ui| {
                         ui.add_space(48.0);
-                        ui.heading("NexOffice — Mở hoặc tạo tài liệu mới để bắt đầu");
+                        ui.heading(txt(
+                            "NexOffice — Mở hoặc tạo tài liệu mới để bắt đầu",
+                            "NexOffice — Open or create a document to begin",
+                        ));
                         ui.add_space(16.0);
                         ui.horizontal(|ui| {
-                            if self.picker.is_some() && ui.button("Mở tệp... (Ctrl+O)").clicked()
+                            if self.picker.is_some()
+                                && ui
+                                    .button(txt("Mở tệp... (Ctrl+O)", "Open... (Ctrl+O)"))
+                                    .clicked()
                             {
                                 open_clicked = true;
                             }
@@ -794,7 +943,7 @@ impl NexHostState {
                                 ModuleKind::Pdf,
                             ] {
                                 if self.has_blank_creator(kind)
-                                    && ui.button(kind.new_label()).clicked()
+                                    && ui.button(kind.new_label_for(ui_lang)).clicked()
                                 {
                                     new_kind = Some(kind);
                                 }
@@ -804,7 +953,7 @@ impl NexHostState {
                             ui.add_space(24.0);
                             ui.separator();
                             ui.add_space(8.0);
-                            ui.strong("Tệp mở gần đây");
+                            ui.strong(txt("Tệp mở gần đây", "Recent files"));
                             ui.add_space(6.0);
                             for path in &self.recent_files {
                                 if ui.button(path.display().to_string()).clicked() {
@@ -815,6 +964,10 @@ impl NexHostState {
                     });
                 }
             });
+
+            if let Some(choice) = next_lang {
+                self.set_language(&ctx, choice);
+            }
 
             if let Some(idx) = select {
                 self.select_tab(idx);
@@ -843,6 +996,7 @@ impl NexHostState {
                 self.clear_recent_files();
             }
             self.show_close_prompt(&ctx);
+            self.show_ocr_install_modal(&ctx, frame);
             self.sync_window_title(&ctx);
         });
     }
@@ -911,20 +1065,38 @@ impl NexHostState {
             return;
         };
         let mut answer: Option<CloseAnswer> = None;
-        egui::Window::new("Lưu thay đổi?")
+        let is_en = self.effective_language() == "en";
+        let (title_text, body_text, save_lbl, dont_save_lbl, cancel_lbl) = if is_en {
+            (
+                "Save changes?",
+                format!("\"{title}\" has unsaved changes."),
+                "Save",
+                "Don't Save",
+                "Cancel",
+            )
+        } else {
+            (
+                "Lưu thay đổi?",
+                format!("\"{title}\" có thay đổi chưa lưu."),
+                "Lưu",
+                "Không lưu",
+                "Hủy",
+            )
+        };
+        egui::Window::new(title_text)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
-                ui.label(format!("\"{title}\" có thay đổi chưa lưu."));
+                ui.label(body_text);
                 ui.horizontal(|ui| {
-                    if ui.button("Lưu").clicked() {
+                    if ui.button(save_lbl).clicked() {
                         answer = Some(CloseAnswer::Save);
                     }
-                    if ui.button("Không lưu").clicked() {
+                    if ui.button(dont_save_lbl).clicked() {
                         answer = Some(CloseAnswer::DontSave);
                     }
-                    if ui.button("Hủy").clicked() {
+                    if ui.button(cancel_lbl).clicked() {
                         answer = Some(CloseAnswer::Cancel);
                     }
                 });
@@ -940,6 +1112,55 @@ impl NexHostState {
                 self.quit_pending = false;
             }
             None => {}
+        }
+    }
+
+    fn show_ocr_install_modal(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
+        if !self.ocr_modal_open || self.ocr_installer.is_none() {
+            return;
+        }
+        let is_en = self.effective_language() == "en";
+        let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
+        let mut chosen: Option<OcrInstallAction> = None;
+        let mut close = false;
+        egui::Window::new(txt("Cài mô hình OCR (PDF)", "Install PDF OCR Models"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                ui.label(txt(
+                    "Mặc định NexOffice chạy hoàn toàn ngoại tuyến. Bạn có thể chọn một thư mục đã tải sẵn, hoặc đồng ý tải một lần hai tệp ONNX cố định (kiểm SHA-256, không gửi dữ liệu người dùng):",
+                    "NexOffice runs offline by default. Choose a pre-downloaded local folder, or consent to download the two fixed ONNX model files once (SHA-256 verified, zero telemetry):",
+                ));
+                ui.small("text-detection.onnx + text-recognition.onnx (ocrs-models)");
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .button(txt("Cài từ thư mục ngoại tuyến...", "Install from local folder..."))
+                        .clicked()
+                    {
+                        chosen = Some(OcrInstallAction::InstallLocalDir);
+                    }
+                    if ui
+                        .button(txt("Đồng ý tải 1 lần (SHA-256)", "Download once (SHA-256)"))
+                        .clicked()
+                    {
+                        chosen = Some(OcrInstallAction::DownloadOnline);
+                    }
+                    if ui.button(txt("Đóng", "Close")).clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if let Some(action) = chosen
+            && let Some(installer) = self.ocr_installer.as_ref()
+        {
+            match installer(action, frame) {
+                Ok(msg) | Err(msg) => self.notice = Some(msg),
+            }
+            self.ocr_modal_open = false;
+        } else if close {
+            self.ocr_modal_open = false;
         }
     }
 
@@ -1617,5 +1838,101 @@ mod tests {
         host.raw_input_hook(&ctx, &mut raw_sheet);
         assert_eq!(non_acc_drops.get(), 0);
         assert_eq!(host.pending_drops, vec![PathBuf::from("book2.xlsx")]);
+    }
+
+    #[test]
+    fn language_switch_persists_and_propagates_to_tabs() {
+        let dir = TempDir::new("nexoffice-lang").unwrap();
+        let ctx = egui::Context::default();
+        let mut host = NexHostState::default();
+        host.set_data_dir(Some(dir.path().to_path_buf()));
+
+        let langs = Rc::new(RefCell::new(Vec::<String>::new()));
+        struct LangMod(Rc<RefCell<Vec<String>>>);
+        impl NexDocumentModule for LangMod {
+            fn kind(&self) -> ModuleKind {
+                ModuleKind::Word
+            }
+            fn title(&self) -> &str {
+                "Lang"
+            }
+            fn is_dirty(&self) -> bool {
+                false
+            }
+            fn file_path(&self) -> Option<&Path> {
+                None
+            }
+            fn logic(&mut self, _ctx: &egui::Context) {}
+            fn ui(&mut self, _ui: &mut egui::Ui) {}
+            fn set_language(&mut self, pref: &str) {
+                self.0.borrow_mut().push(pref.to_string());
+            }
+        }
+
+        host.open_tab(Box::new(LangMod(Rc::clone(&langs))));
+        host.set_language(&ctx, HostLanguage::Vi);
+        assert_eq!(host.effective_language(), "vi");
+        assert_eq!(langs.borrow().as_slice(), &["auto", "vi"]);
+
+        // Tab mở mới cũng kế thừa cấu hình ngôn ngữ hiện hành của host.
+        host.open_tab(Box::new(LangMod(Rc::clone(&langs))));
+        assert_eq!(langs.borrow().last().map(String::as_str), Some("vi"));
+
+        let mut reloaded = NexHostState::default();
+        reloaded.set_data_dir(Some(dir.path().to_path_buf()));
+        assert_eq!(reloaded.language(), HostLanguage::Vi);
+        assert_eq!(
+            persistence::resolve_system_language_for_tag(Some("vi-VN")),
+            "vi"
+        );
+        assert_eq!(
+            persistence::resolve_system_language_for_tag(Some("en-US")),
+            "en"
+        );
+    }
+
+    #[test]
+    fn raw_input_hook_preserves_vietnamese_ime_and_telex_text() {
+        let ctx = egui::Context::default();
+        let mut host = NexHostState::default();
+        let captured = Rc::new(RefCell::new(Vec::<egui::Event>::new()));
+
+        struct ImeMod(Rc<RefCell<Vec<egui::Event>>>);
+        impl NexDocumentModule for ImeMod {
+            fn kind(&self) -> ModuleKind {
+                ModuleKind::Word
+            }
+            fn title(&self) -> &str {
+                "IME"
+            }
+            fn is_dirty(&self) -> bool {
+                false
+            }
+            fn file_path(&self) -> Option<&Path> {
+                None
+            }
+            fn logic(&mut self, _ctx: &egui::Context) {}
+            fn ui(&mut self, _ui: &mut egui::Ui) {}
+            fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+                self.0.borrow_mut().extend(raw.events.iter().cloned());
+            }
+        }
+
+        host.open_tab(Box::new(ImeMod(Rc::clone(&captured))));
+        let mut raw = egui::RawInput::default();
+        raw.events
+            .push(egui::Event::Ime(egui::ImeEvent::Preedit("a".to_string())));
+        raw.events.push(egui::Event::Ime(egui::ImeEvent::Commit(
+            "Tiếng Việt".to_string(),
+        )));
+        raw.events.push(egui::Event::Text("Xin chào".to_string()));
+        host.raw_input_hook(&ctx, &mut raw);
+
+        let got = captured.borrow();
+        assert_eq!(got.len(), 3);
+        assert!(
+            matches!(&got[1], egui::Event::Ime(egui::ImeEvent::Commit(s)) if s == "Tiếng Việt")
+        );
+        assert!(matches!(&got[2], egui::Event::Text(s) if s == "Xin chào"));
     }
 }

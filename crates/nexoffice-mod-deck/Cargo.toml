@@ -8,9 +8,14 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 egui = { workspace = true }
 eframe = { workspace = true }
-craft = { workspace = true, features = ["dialogs"] }
+craft = { workspace = true, features = ["dialogs", "settings"] }
 nexoffice-host = { path = "../nexoffice-host" }
 deckcraft-ui-egui = { path = "../../upstream/deckcraft/deckcraft-main/crates/ui-egui", default-features = false }
+
+[dev-dependencies]
+craft = { workspace = true, features = ["ui", "window"] }
+deckcraft-engine = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

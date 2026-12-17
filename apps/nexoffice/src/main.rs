@@ -12,9 +12,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use eframe::egui;
-use nexoffice_host::{ModuleKind, NexDocumentModule, NexHostState, default_data_dir};
+use nexoffice_host::{
+    ModuleKind, NexDocumentModule, NexHostState, OcrInstallAction, default_data_dir,
+};
 use nexoffice_mod_deck::DeckModule;
 use nexoffice_mod_pdf::PdfModule;
+use nexoffice_mod_pdf::ocr_models;
 use nexoffice_mod_sheet::{SheetModule, default_services};
 use nexoffice_mod_word::WordModule;
 
@@ -69,6 +72,18 @@ impl NexOfficeApp {
             ModuleKind::Word,
             Box::new(|ctx| Ok(Box::new(WordModule::new_blank(ctx)) as Box<dyn NexDocumentModule>)),
         );
+        host.register_blank_creator(
+            ModuleKind::Deck,
+            Box::new(|ctx| {
+                DeckModule::new_blank(ctx).map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
+            }),
+        );
+        host.register_blank_creator(
+            ModuleKind::Pdf,
+            Box::new(|ctx| {
+                PdfModule::new_blank(ctx).map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
+            }),
+        );
 
         host.set_picker_with_frame(Box::new(|frame| {
             let mut dialog = rfd::FileDialog::new().add_filter(
@@ -82,6 +97,40 @@ impl NexOfficeApp {
                 dialog = dialog.set_parent(parent);
             }
             dialog.pick_file()
+        }));
+
+        host.set_ocr_installer(Box::new(|action, frame| {
+            let Some(target_dir) = ocr_models::default_models_dir() else {
+                return Err("Không xác định được thư mục lưu mô hình OCR.".to_string());
+            };
+            match action {
+                OcrInstallAction::InstallLocalDir => {
+                    let mut dialog = rfd::FileDialog::new();
+                    if let Some(parent) = frame {
+                        dialog = dialog.set_parent(parent);
+                    }
+                    let Some(src_dir) = dialog.pick_folder() else {
+                        return Err("Đã hủy chọn thư mục mô hình OCR.".to_string());
+                    };
+                    let report = ocr_models::install_models_from_dir(&src_dir, &target_dir)?;
+                    let tess_note = if report.installed_tessdata_vi {
+                        " (đã chép kèm vie.traineddata)"
+                    } else {
+                        ""
+                    };
+                    Ok(format!(
+                        "Đã cài mô hình OCR vào {}{tess_note}",
+                        report.models_dir.display()
+                    ))
+                }
+                OcrInstallAction::DownloadOnline => {
+                    let report = ocr_models::download_models_with_consent(true, &target_dir)?;
+                    Ok(format!(
+                        "Đã tải và xác minh SHA-256 mô hình OCR tại {}",
+                        report.models_dir.display()
+                    ))
+                }
+            }
         }));
 
         if let Some(ref server) = ipc_server {

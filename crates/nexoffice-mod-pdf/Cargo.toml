@@ -9,7 +9,14 @@ license = "MIT OR Apache-2.0"
 egui = { workspace = true }
 eframe = { workspace = true }
 nexoffice-host = { path = "../nexoffice-host" }
+pdfcraft-ocr = { path = "../../upstream/pdfcraft/crates/ocr", default-features = false }
 pdfcraft-ui-egui = { path = "../../upstream/pdfcraft/crates/ui-egui", default-features = false }
+sha2 = { workspace = true }
+ureq = { version = "3.5.2", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
+
+[dev-dependencies]
+craft = { workspace = true, features = ["ui", "window"] }
+pdfcraft-engine = { path = "../../upstream/pdfcraft/crates/engine", default-features = false }
 
 [lints]
 workspace = true

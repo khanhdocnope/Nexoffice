@@ -159,8 +159,10 @@ impl PdfCraftApp {
         // The web page's title is what an embedding host reads to tell which file opened, so it
         // names the file even when the document asks to show its own title.
         let page_title = titled(front.and_then(|i| self.views.get(i)).and_then(|v| self.session.get(v.id)).map(|d| d.name.clone()));
-        if title != self.window_title {
+        if !self.embedded && title != self.window_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.window_title = title;
+        } else if self.embedded {
             self.window_title = title;
         }
         if page_title != self.page_title {
@@ -190,6 +192,39 @@ impl PdfCraftApp {
         let host = Host::builder(APP_INFO).files(Arc::new(files)).i18n(i18n::host_catalogs()).build();
         let mut app = Self::with_host(Arc::new(host), services);
         app.file_panels = Some(panels);
+        app
+    }
+
+    // nex: patch 003 — khởi tạo tab PdfCraft nhúng trong NexOffice (không cài runtime trùng, không dùng DesktopWindows).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn new_embedded(ctx: &egui::Context, settings_dir: Option<PathBuf>) -> Self {
+        static NEXT_EMBEDDED_SHELL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let wake = wake_of(ctx);
+        let clipboard = Clipboard::new(craft::platform::clipboard::SystemClipboard::new());
+        let watch = craft::platform::watch::FileWatch::new(wake.clone());
+        let recovery_dir = settings_dir.as_ref().map(|dir| dir.join("recovery"));
+        let (intake, _) = FileIntake::new(wake.clone());
+        let services = AppServices::new(wake.clone(), clipboard, recovery_dir, None, intake, watch);
+        let (files, panels) = craft::dialogs::service::FileService::new(wake);
+        let files = crate::confined_files::ConfinedFiles::new(Arc::new(files));
+        let host = Host::builder(APP_INFO).files(Arc::new(files)).i18n(i18n::host_catalogs()).build();
+        let mut app = Self::with_host(Arc::new(host), services);
+        let id = NEXT_EMBEDDED_SHELL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        app.shell_key = craft::ui::runtime::env::WindowKey::new(format!("pdf-tab-{id}"));
+        app.embedded = true;
+        app.file_panels = Some(panels);
+        app.units = crate::units::Unit::system();
+        app.os_key_store_ids = cfg!(any(target_os = "macos", target_os = "windows"));
+        if !cfg!(test) {
+            app.printer_source = Some(crate::system_printers());
+            app.two_sided_source = Some(crate::system_two_sided());
+        }
+        let settings = crate::settings::open_in(settings_dir.as_deref());
+        app.apply_settings(settings.get());
+        app.attach_settings(settings);
+        if let Some(dir) = settings_dir {
+            app.ocr_verify.dictionary_dir = Some(dir);
+        }
         app
     }
 
@@ -558,6 +593,7 @@ impl PdfCraftApp {
             startup_files: Vec::new(),
             community_card_closed: false,
             embedded: false,
+            shell_key: craft::ui::runtime::env::WindowKey::main(),
             renderer: None,
             build_commit: None,
             build_date: None,
@@ -838,9 +874,48 @@ impl PdfCraftApp {
     }
 
     /// One frame's UI inside the host's `Ui`. The host calls the runtime's `before_ui` once per frame
-    /// (it owns the `eframe::Frame`); file panels open with no parent window.
+    /// (it owns the `eframe::Frame`); file panels open with `frame` when provided.
     pub fn embedded_ui(&mut self, ui: &mut egui::Ui) {
         self.ui_pass(ui, None);
+    }
+
+    /// Embedded UI pass forwarding the host's OS window handle to native file dialogs (`rfd`).
+    pub fn embedded_ui_with_frame(&mut self, ui: &mut egui::Ui, frame: Option<&eframe::Frame>) {
+        self.ui_pass(ui, frame);
+    }
+
+    /// Pump pending OS file panels outside `ui` (e.g. right after starting Save/Save As).
+    pub fn pump_file_panels_with(&mut self, frame: Option<&eframe::Frame>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(panels) = self.file_panels.as_mut() {
+            panels.pump_with(&mut self.dialogs, frame);
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = frame;
+    }
+
+    /// Whether the active view currently accepts dropped files directly (Organize pages / Combine).
+    pub fn accepts_dropped_files(&self) -> bool {
+        self.combine_showing()
+            || self.active_ids().is_some_and(|(index, id)| {
+                self.session.get(id).is_some_and(|doc| doc.allows_assembly()) && self.views.get(index).is_some_and(|view| view.organize)
+            })
+    }
+
+    /// Create a blank untitled PDF tab for the NexOffice host (`Create › Blank page`).
+    pub fn create_blank_for_host(&mut self) -> Result<(), String> {
+        let (w, h) = self.blank_paper.points();
+        let bytes = self.session.create_blank(w, h, 1).map_err(|e| e.to_string())?;
+        self.open_new_document("Untitled.pdf", bytes)
+    }
+
+    /// Switch PdfCraft UI language preference (`"auto"`, `"en"`, `"vi"`, ...) and persist it if configured.
+    pub fn set_language_for_host(&mut self, pref: &str) {
+        let trimmed = pref.trim();
+        let lang = i18n::Lang::from_pref(trimmed);
+        self.language = if trimmed.is_empty() || trimmed.eq_ignore_ascii_case(i18n::AUTO) { i18n::AUTO.to_string() } else { lang.code().to_string() };
+        i18n::set_current(lang);
+        self.save_settings();
     }
 
     /// The UI pass, with the window the native file panels belong to when there is one.

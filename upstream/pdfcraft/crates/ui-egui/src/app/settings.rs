@@ -352,6 +352,15 @@ pub fn open() -> Store {
     Store::open_with(options).0
 }
 
+// nex: patch 003 — mở kho cấu hình theo thư mục riêng của NexOffice (hoặc Memory cho unit test).
+pub fn open_in(dir: Option<&std::path::Path>) -> Store {
+    let location = match dir {
+        Some(dir) => craft::settings::Location::Dir(dir.to_path_buf()),
+        None => craft::settings::Location::Memory,
+    };
+    Store::open_with(craft::settings::OpenOptions::new(location)).0
+}
+
 /// The OCR Verify screen's user dictionary folder: the portable data folder's, else the
 /// platform's per-user one; `None` where files are not kept (the web).
 pub fn dictionary_dir() -> Option<PathBuf> {

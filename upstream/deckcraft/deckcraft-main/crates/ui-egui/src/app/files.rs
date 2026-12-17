@@ -530,6 +530,28 @@ impl SlideApp {
         }
     }
 
+    /// The host's Save As: prompts for a new path (`pptx` when active is `.pptx`, else `deckcraft`).
+    pub fn save_as_for_host(&mut self) -> Result<bool, String> {
+        let format = match self.session.active().and_then(|d| d.path.as_deref()) {
+            Some(p) if p.to_ascii_lowercase().ends_with(".pptx") => "pptx",
+            _ => "deckcraft",
+        };
+        match self.save_as_outcome(format, None) {
+            SaveOutcome::Saved | SaveOutcome::Downloaded => Ok(true),
+            SaveOutcome::Pending => Ok(false),
+            SaveOutcome::Cancelled => Err("Đã hủy lưu".to_string()),
+            SaveOutcome::Failed(reason) => Err(reason),
+        }
+    }
+
+    /// Flush DeckCraft UI preferences and prefs store to disk when configured with [`craft::settings::Location::Dir`].
+    pub fn flush_settings_for_host(&mut self) {
+        self.sync_settings();
+        if let Err(error) = self.store.flush() {
+            log::warn!("Không thể ghi cấu hình DeckCraft: {error}");
+        }
+    }
+
     /// A save of any open presentation still waits for its file dialog or write.
     pub fn is_saving(&self) -> bool {
         self.session.documents().iter().any(|d| self.document_save_pending(d.uid))
