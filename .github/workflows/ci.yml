@@ -34,6 +34,9 @@ jobs:
         with:
           toolchain: "1.95"
           components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-check
       - name: Format check
         run: cargo fmt --all -- --check
       - name: Check metadata locked
@@ -42,9 +45,38 @@ jobs:
       # thi khong, nen goi chung trong mot lan `--workspace` se lech chu ky `App::on_exit`.
       - name: Cargo check workspace
         run: cargo check --workspace --locked --exclude gridcraft --exclude deckcraft --exclude wordcraft --exclude pdfcraft
+      - name: Run host tests
+        run: cargo test -p nexoffice-host --locked
+
+  build-nexoffice:
+    name: Build nexoffice.exe
+    runs-on: windows-latest
+    needs: windows-check
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.95"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app-nexoffice
+      - name: Build release
+        env:
+          CARGO_BUILD_JOBS: 2
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_DEBUG: 0
+          CARGO_INCREMENTAL: 0
+        run: cargo build --release --locked -p nexoffice
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexoffice-windows-x64
+          path: target/release/nexoffice.exe
+          if-no-files-found: error
 
   build-apps:
     name: Build ${{ matrix.app }}.exe (tam thoi)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     needs: windows-check
     timeout-minutes: 90

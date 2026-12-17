@@ -22,7 +22,8 @@ pub enum CloseDecision {
 }
 
 /// Hàm mở một tệp thành module (do app đăng ký cho từng `ModuleKind`).
-pub type OpenerFn = Box<dyn Fn(&egui::Context, &Path) -> Result<Box<dyn NexDocumentModule>, String>>;
+pub type OpenerFn =
+    Box<dyn Fn(&egui::Context, &Path) -> Result<Box<dyn NexDocumentModule>, String>>;
 
 /// Kết quả một lần lưu. `Pending`: đang chờ hộp thoại (Save As) của module; host theo dõi `save_pending`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,15 +130,23 @@ impl NexHostState {
 
     /// Mở tệp: định tuyến theo phần mở rộng, kích hoạt lại tab nếu tệp đã mở.
     pub fn open_path(&mut self, ctx: &egui::Context, path: &Path) -> Result<TabId, String> {
-        let kind = Self::route_extension(path).ok_or_else(|| format!("Không hỗ trợ định dạng tệp: {}", path.display()))?;
-        if let Some(pos) = self.tabs.iter().position(|t| t.module.file_path() == Some(path)) {
+        let kind = Self::route_extension(path)
+            .ok_or_else(|| format!("Không hỗ trợ định dạng tệp: {}", path.display()))?;
+        if let Some(pos) = self
+            .tabs
+            .iter()
+            .position(|t| t.module.file_path() == Some(path))
+        {
             self.active_index = pos;
             if let Some(tab) = self.tabs.get(pos) {
                 return Ok(tab.id);
             }
         }
         let module = {
-            let opener = self.openers.get(&kind).ok_or_else(|| format!("Chưa gắn module {kind:?} vào host"))?;
+            let opener = self
+                .openers
+                .get(&kind)
+                .ok_or_else(|| format!("Chưa gắn module {kind:?} vào host"))?;
             opener(ctx, path)?
         };
         Ok(self.open_tab(module))
@@ -182,7 +191,9 @@ impl NexHostState {
 
     /// Lưu tab đang hiển thị (Ctrl+S).
     pub fn save_active(&mut self, ctx: &egui::Context) {
-        let Some(tab) = self.tabs.get_mut(self.active_index) else { return };
+        let Some(tab) = self.tabs.get_mut(self.active_index) else {
+            return;
+        };
         if let SaveOutcome::Failed(e) = tab.module.save(ctx) {
             self.notice = Some(e);
         }
@@ -200,15 +211,16 @@ impl NexHostState {
         }
     }
 
-    pub fn render_ui(&mut self, ctx: &egui::Context) {
-        self.poll_saving(ctx);
-        self.handle_close_request(ctx);
-        self.handle_drops_and_shortcuts(ctx);
+    pub fn render_ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        self.poll_saving(&ctx);
+        self.handle_close_request(&ctx);
+        self.handle_drops_and_shortcuts(&ctx);
 
         let mut select: Option<usize> = None;
         let mut close: Option<TabId> = None;
         let mut open_clicked = false;
-        egui::TopBottomPanel::top("nexoffice_tab_bar").show(ctx, |ui| {
+        egui::Panel::top("nexoffice_tab_bar").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if self.picker.is_some() && ui.button("Mở tệp...").clicked() {
                     open_clicked = true;
@@ -230,7 +242,7 @@ impl NexHostState {
 
         let mut notice_dismissed = false;
         if let Some(text) = &self.notice {
-            egui::TopBottomPanel::bottom("nexoffice_notice").show(ctx, |ui| {
+            egui::Panel::bottom("nexoffice_notice").show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(text.as_str());
                     if ui.button("Đóng").clicked() {
@@ -243,7 +255,7 @@ impl NexHostState {
             self.notice = None;
         }
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             if let Some(tab) = self.tabs.get_mut(self.active_index) {
                 // Phân vùng egui::Id theo TabId để tránh đụng Id giữa các module
                 ui.push_id(tab.id.0, |ui| {
@@ -265,12 +277,12 @@ impl NexHostState {
         if open_clicked {
             let picked = self.picker.as_ref().and_then(|pick| pick());
             if let Some(path) = picked
-                && let Err(e) = self.open_path(ctx, &path)
+                && let Err(e) = self.open_path(&ctx, &path)
             {
                 self.notice = Some(e);
             }
         }
-        self.show_close_prompt(ctx);
+        self.show_close_prompt(&ctx);
     }
 
     pub fn request_close_tab(&mut self, id: TabId) -> bool {
@@ -312,7 +324,12 @@ impl NexHostState {
 
     fn show_close_prompt(&mut self, ctx: &egui::Context) {
         let Some(id) = self.pending_close else { return };
-        let Some(title) = self.tabs.iter().find(|t| t.id == id).map(|t| t.module.title().to_string()) else {
+        let Some(title) = self
+            .tabs
+            .iter()
+            .find(|t| t.id == id)
+            .map(|t| t.module.title().to_string())
+        else {
             self.pending_close = None;
             return;
         };
@@ -374,7 +391,11 @@ impl NexHostState {
     /// Theo dõi tab đang chờ Save As: xong thì đóng, người dùng hủy hộp thoại thì thôi.
     fn poll_saving(&mut self, ctx: &egui::Context) {
         let Some(id) = self.saving else { return };
-        let state = self.tabs.iter().find(|t| t.id == id).map(|t| (t.module.is_dirty(), t.module.save_pending()));
+        let state = self
+            .tabs
+            .iter()
+            .find(|t| t.id == id)
+            .map(|t| (t.module.is_dirty(), t.module.save_pending()));
         match state {
             None => self.saving = None,
             Some((false, _)) => {
@@ -434,7 +455,10 @@ impl NexHostState {
     }
 
     pub fn open_paths(&self) -> Vec<PathBuf> {
-        self.tabs.iter().filter_map(|t| t.module.file_path().map(Path::to_path_buf)).collect()
+        self.tabs
+            .iter()
+            .filter_map(|t| t.module.file_path().map(Path::to_path_buf))
+            .collect()
     }
 }
 
@@ -450,15 +474,27 @@ mod tests {
 
     impl DummyMod {
         fn boxed(dirty: bool, path: Option<&str>) -> Box<dyn NexDocumentModule> {
-            Box::new(DummyMod { dirty, path: path.map(PathBuf::from), save_ok: true })
+            Box::new(DummyMod {
+                dirty,
+                path: path.map(PathBuf::from),
+                save_ok: true,
+            })
         }
     }
 
     impl NexDocumentModule for DummyMod {
-        fn kind(&self) -> ModuleKind { ModuleKind::Word }
-        fn title(&self) -> &str { "Dummy" }
-        fn is_dirty(&self) -> bool { self.dirty }
-        fn file_path(&self) -> Option<&Path> { self.path.as_deref() }
+        fn kind(&self) -> ModuleKind {
+            ModuleKind::Word
+        }
+        fn title(&self) -> &str {
+            "Dummy"
+        }
+        fn is_dirty(&self) -> bool {
+            self.dirty
+        }
+        fn file_path(&self) -> Option<&Path> {
+            self.path.as_deref()
+        }
         fn logic(&mut self, _ctx: &egui::Context) {}
         fn ui(&mut self, _ui: &mut egui::Ui) {}
         fn save(&mut self, _ctx: &egui::Context) -> SaveOutcome {
@@ -473,10 +509,22 @@ mod tests {
 
     #[test]
     fn route_extensions_work() {
-        assert_eq!(NexHostState::route_extension(Path::new("a.xlsx")), Some(ModuleKind::Sheet));
-        assert_eq!(NexHostState::route_extension(Path::new("b.pptx")), Some(ModuleKind::Deck));
-        assert_eq!(NexHostState::route_extension(Path::new("c.docx")), Some(ModuleKind::Word));
-        assert_eq!(NexHostState::route_extension(Path::new("d.pdf")), Some(ModuleKind::Pdf));
+        assert_eq!(
+            NexHostState::route_extension(Path::new("a.xlsx")),
+            Some(ModuleKind::Sheet)
+        );
+        assert_eq!(
+            NexHostState::route_extension(Path::new("b.pptx")),
+            Some(ModuleKind::Deck)
+        );
+        assert_eq!(
+            NexHostState::route_extension(Path::new("c.docx")),
+            Some(ModuleKind::Word)
+        );
+        assert_eq!(
+            NexHostState::route_extension(Path::new("d.pdf")),
+            Some(ModuleKind::Pdf)
+        );
         assert_eq!(NexHostState::route_extension(Path::new("e.exe")), None);
     }
 
@@ -533,7 +581,10 @@ mod tests {
         assert!(host.open_path(&ctx, Path::new("x.exe")).is_err());
         // Chưa gắn opener cho Sheet.
         assert!(host.open_path(&ctx, Path::new("a.xlsx")).is_err());
-        host.register_opener(ModuleKind::Sheet, Box::new(|_, p| Ok(DummyMod::boxed(false, p.to_str()))));
+        host.register_opener(
+            ModuleKind::Sheet,
+            Box::new(|_, p| Ok(DummyMod::boxed(false, p.to_str()))),
+        );
         let first = host.open_path(&ctx, Path::new("a.xlsx"));
         let second = host.open_path(&ctx, Path::new("a.xlsx"));
         assert!(first.is_ok());

@@ -23,11 +23,21 @@ pub fn default_services() -> Services {
                 .and_then(|p| p.to_str().map(str::to_string))
         })),
         pick_picture: Some(Box::new(|| {
-            rfd::FileDialog::new().add_filter("Ảnh (PNG, JPEG)", &["png", "jpg", "jpeg"]).pick_file().and_then(|p| p.to_str().map(str::to_string))
+            rfd::FileDialog::new()
+                .add_filter("Ảnh (PNG, JPEG)", &["png", "jpg", "jpeg"])
+                .pick_file()
+                .and_then(|p| p.to_str().map(str::to_string))
         })),
         pick_save: Some(Box::new(|suggested: &str| {
-            let name = Path::new(suggested).file_name().and_then(std::ffi::OsStr::to_str).unwrap_or("Book1.xlsx").to_string();
-            rfd::FileDialog::new().set_file_name(name).save_file().and_then(|p| p.to_str().map(str::to_string))
+            let name = Path::new(suggested)
+                .file_name()
+                .and_then(std::ffi::OsStr::to_str)
+                .unwrap_or("Book1.xlsx")
+                .to_string();
+            rfd::FileDialog::new()
+                .set_file_name(name)
+                .save_file()
+                .and_then(|p| p.to_str().map(str::to_string))
         })),
         ..Services::default()
     }
@@ -41,7 +51,10 @@ impl SheetModule {
     fn embedded_app(services: Services) -> SheetApp {
         let mut app = SheetApp::new(Session::new(), services);
         // Host làm chủ tệp: không vẽ title bar và File tab (Backstage) của GridCraft.
-        app.chrome = Chrome { title_bar: false, file_tab: false };
+        app.chrome = Chrome {
+            title_bar: false,
+            file_tab: false,
+        };
         app
     }
 
@@ -54,7 +67,11 @@ impl SheetModule {
             let reason = app.message.take().map(|(_, text)| text);
             return Err(reason.unwrap_or_else(|| format!("Không mở được tệp: {}", path.display())));
         }
-        let mut module = Self { app, title: String::new(), path: None };
+        let mut module = Self {
+            app,
+            title: String::new(),
+            path: None,
+        };
         module.sync();
         Ok(module)
     }
@@ -63,7 +80,11 @@ impl SheetModule {
     pub fn new_blank(services: Services) -> Self {
         let mut app = Self::embedded_app(services);
         app.session.new_workbook();
-        let mut module = Self { app, title: String::new(), path: None };
+        let mut module = Self {
+            app,
+            title: String::new(),
+            path: None,
+        };
         module.sync();
         module
     }
@@ -75,15 +96,25 @@ impl SheetModule {
 }
 
 impl NexDocumentModule for SheetModule {
-    fn kind(&self) -> ModuleKind { ModuleKind::Sheet }
-    fn title(&self) -> &str { &self.title }
-    fn is_dirty(&self) -> bool { self.app.is_dirty() }
-    fn file_path(&self) -> Option<&Path> { self.path.as_deref() }
+    fn kind(&self) -> ModuleKind {
+        ModuleKind::Sheet
+    }
+    fn title(&self) -> &str {
+        &self.title
+    }
+    fn is_dirty(&self) -> bool {
+        self.app.is_dirty()
+    }
+    fn file_path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
     fn logic(&mut self, ctx: &egui::Context) {
         self.app.logic(ctx);
         self.sync();
     }
-    fn ui(&mut self, ui: &mut egui::Ui) { self.app.ui(ui); }
+    fn ui(&mut self, ui: &mut egui::Ui) {
+        self.app.ui(ui);
+    }
     fn save(&mut self, _ctx: &egui::Context) -> SaveOutcome {
         let result = self.app.save_active();
         self.sync();

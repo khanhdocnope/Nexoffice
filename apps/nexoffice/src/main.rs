@@ -4,9 +4,9 @@ use std::path::PathBuf;
 
 use eframe::egui;
 use nexoffice_host::{ModuleKind, NexHostState};
-use nexoffice_mod_sheet::{SheetModule, default_services};
 use nexoffice_mod_deck::DeckModule;
 use nexoffice_mod_pdf::PdfModule;
+use nexoffice_mod_sheet::{SheetModule, default_services};
 use nexoffice_mod_word::WordModule;
 
 pub struct NexOfficeApp {
@@ -18,23 +18,41 @@ impl NexOfficeApp {
         let mut host = NexHostState::default();
         host.register_opener(
             ModuleKind::Sheet,
-            Box::new(|_ctx, path| SheetModule::open(path, default_services()).map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)),
+            Box::new(|_ctx, path| {
+                SheetModule::open(path, default_services())
+                    .map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)
+            }),
         );
         host.register_opener(
             ModuleKind::Word,
-            Box::new(|ctx, path| WordModule::open(ctx, path).map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)),
+            Box::new(|ctx, path| {
+                WordModule::open(ctx, path)
+                    .map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)
+            }),
         );
         host.register_opener(
             ModuleKind::Pdf,
-            Box::new(|ctx, path| PdfModule::open(ctx, path).map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)),
+            Box::new(|ctx, path| {
+                PdfModule::open(ctx, path)
+                    .map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)
+            }),
         );
         host.register_opener(
             ModuleKind::Deck,
-            Box::new(|ctx, path| DeckModule::open(ctx, path).map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)),
+            Box::new(|ctx, path| {
+                DeckModule::open(ctx, path)
+                    .map(|m| Box::new(m) as Box<dyn nexoffice_host::NexDocumentModule>)
+            }),
         );
         host.set_picker(Box::new(|| {
             rfd::FileDialog::new()
-                .add_filter("Tài liệu Office / PDF", &["xlsx", "xlsm", "xls", "ods", "csv", "docx", "doc", "rtf", "md", "odt", "pptx", "ppt", "odp", "pdf"])
+                .add_filter(
+                    "Tài liệu Office / PDF",
+                    &[
+                        "xlsx", "xlsm", "xls", "ods", "csv", "docx", "doc", "rtf", "md", "odt",
+                        "pptx", "ppt", "odp", "pdf",
+                    ],
+                )
                 .pick_file()
         }));
         for path in initial_files {
@@ -56,8 +74,8 @@ impl eframe::App for NexOfficeApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         // Runtime craft-ui: một lần mỗi khung hình, đầu pass UI, dùng chung cho mọi module.
-        gridcraft_ui_egui::framework::before_ui(ui.ctx(), frame);
-        self.host.render_ui(ui.ctx());
+        gridcraft_ui_egui::framework::before_ui(ui.ctx(), &*frame);
+        self.host.render_ui(ui);
     }
 }
 

@@ -6657,6 +6657,74 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
+name = "nexoffice"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "gridcraft-ui-egui",
+ "nexoffice-host",
+ "nexoffice-mod-deck",
+ "nexoffice-mod-pdf",
+ "nexoffice-mod-sheet",
+ "nexoffice-mod-word",
+ "rfd",
+]
+
+[[package]]
+name = "nexoffice-host"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+]
+
+[[package]]
+name = "nexoffice-mod-deck"
+version = "0.1.0"
+dependencies = [
+ "craft",
+ "deckcraft-ui-egui",
+ "eframe",
+ "egui",
+ "nexoffice-host",
+]
+
+[[package]]
+name = "nexoffice-mod-pdf"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "nexoffice-host",
+ "pdfcraft-ui-egui",
+]
+
+[[package]]
+name = "nexoffice-mod-sheet"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "gridcraft-engine",
+ "gridcraft-ui-egui",
+ "nexoffice-host",
+ "rfd",
+]
+
+[[package]]
+name = "nexoffice-mod-word"
+version = "0.1.0"
+dependencies = [
+ "craft",
+ "eframe",
+ "egui",
+ "nexoffice-host",
+ "wordcraft-doc",
+ "wordcraft-engine",
+ "wordcraft-ui-egui",
+]
+
+[[package]]
 name = "nix"
 version = "0.31.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

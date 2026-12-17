@@ -22,13 +22,22 @@ impl DeckModule {
         let path_str = path.to_str().ok_or("Đường dẫn tệp không phải UTF-8")?;
         let wake_ctx = ctx.clone();
         let (service, panels) = FileService::new(Wake::new(move || wake_ctx.request_repaint()));
-        let host = Host::builder(AppInfo { id: "deckcraft", name: "DeckCraft", version: env!("CARGO_PKG_VERSION") })
-            .files(Arc::new(service))
-            .i18n(deckcraft_ui_egui::i18n::host_i18n())
-            .build();
+        let host = Host::builder(AppInfo {
+            id: "deckcraft",
+            name: "DeckCraft",
+            version: env!("CARGO_PKG_VERSION"),
+        })
+        .files(Arc::new(service))
+        .i18n(deckcraft_ui_egui::i18n::host_i18n())
+        .build();
         let mut app = SlideApp::new_embedded(ctx, host).map_err(|e| e.to_string())?;
         app.open_path(path_str)?;
-        let mut module = Self { app, panels, title: String::new(), path: None };
+        let mut module = Self {
+            app,
+            panels,
+            title: String::new(),
+            path: None,
+        };
         module.sync();
         Ok(module)
     }
@@ -52,10 +61,18 @@ impl Drop for DeckModule {
 }
 
 impl NexDocumentModule for DeckModule {
-    fn kind(&self) -> ModuleKind { ModuleKind::Deck }
-    fn title(&self) -> &str { &self.title }
-    fn is_dirty(&self) -> bool { self.app.is_dirty() }
-    fn file_path(&self) -> Option<&Path> { self.path.as_deref() }
+    fn kind(&self) -> ModuleKind {
+        ModuleKind::Deck
+    }
+    fn title(&self) -> &str {
+        &self.title
+    }
+    fn is_dirty(&self) -> bool {
+        self.app.is_dirty()
+    }
+    fn file_path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
     fn logic(&mut self, ctx: &egui::Context) {
         self.app.logic(ctx);
         self.pump_file_panels();
@@ -75,7 +92,9 @@ impl NexDocumentModule for DeckModule {
             Err(e) => SaveOutcome::Failed(e),
         }
     }
-    fn save_pending(&self) -> bool { self.app.is_saving() }
+    fn save_pending(&self) -> bool {
+        self.app.is_saving()
+    }
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         self.app.raw_input_hook(ctx, raw);
     }
