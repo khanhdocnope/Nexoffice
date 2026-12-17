@@ -326,6 +326,8 @@ pub struct SheetApp {
     /// Han face order the installed fonts were built with; a language switch rebuilds the fonts
     /// only when it changes this (see `theme::HanOrder`).
     fonts_han: Option<theme::HanOrder>,
+    /// Shared `egui::Context` owned by an embedding host (such as NexOffice): avoid redundant font/theme overrides. // nex: patch 003
+    pub(crate) shared_context: bool,
     effective_dark: bool,
     /// The desktop's light/dark choice, watched while the app runs (Linux has no winit answer).
     desktop_theme: desktop_theme::DesktopTheme,

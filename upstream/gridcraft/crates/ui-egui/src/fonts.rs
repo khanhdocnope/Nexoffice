@@ -390,6 +390,11 @@ pub fn set_bound(keys: impl IntoIterator<Item = String>) {
     *bound().write().unwrap_or_else(std::sync::PoisonError::into_inner) = keys.into_iter().collect();
 }
 
+/// Add role families preserved from an existing context so multiple embedded tabs keep their bound workbook fonts. // nex: patch 003
+pub fn extend_bound(keys: impl IntoIterator<Item = String>) {
+    bound().write().unwrap_or_else(std::sync::PoisonError::into_inner).extend(keys);
+}
+
 /// Is this exact role family bound to font data?
 pub fn is_bound(role: &str) -> bool {
     bound().read().unwrap_or_else(std::sync::PoisonError::into_inner).contains(role)

@@ -2,6 +2,19 @@ use super::{SheetApp, theme};
 use crate::fonts;
 
 impl SheetApp {
+    /// Marks this `SheetApp` as sharing `ctx` with sibling tabs in an embedding host (such as NexOffice). // nex: patch 003
+    /// Starts the font scan once without clobbering already-installed context fonts or skipping startup UI frames.
+    pub fn use_shared_context(&mut self, ctx: &egui::Context) {
+        self.shared_context = true;
+        fonts::start_scan();
+        let has_gridcraft_fonts = ctx.fonts(|f| f.definitions().families.contains_key(&egui::FontFamily::Name(theme::UI.into())));
+        if has_gridcraft_fonts {
+            self.fonts_ready = true;
+            self.fonts_set = true;
+            self.fonts_han = Some(theme::HanOrder::of(self.ui.language));
+        }
+    }
+
     /// Test-harness setup: mark a deterministic font set (see
     /// [`theme::pinned_font_definitions`]) as already installed, so the first `logic` pass neither
     /// starts the host font scan nor replaces the harness's pinned set. Production uses
@@ -83,6 +96,14 @@ impl SheetApp {
         if self.prepared_fonts {
             craft_ui::fonts::load(ctx, theme::pinned_font_definitions());
             theme::apply(ctx, self.ui.dark);
+        } else if self.shared_context {
+            // nex: patch 003 — preserve sibling tabs' fonts (e.g. WordCraft) when initializing or switching HanOrder on shared Context.
+            let has_ui = ctx.fonts(|f| f.definitions().families.contains_key(&egui::FontFamily::Name(theme::UI.into())));
+            let han = theme::HanOrder::of(self.ui.language);
+            if !has_ui || self.fonts_han.is_some_and(|prev| prev != han) {
+                let defs = theme::merge_existing_fonts(ctx, theme::font_definitions_for_language(self.ui.language));
+                craft_ui::fonts::load(ctx, defs);
+            }
         } else {
             SheetApp::setup_context_for_language(ctx, self.ui.dark, self.ui.language);
         }
@@ -107,7 +128,14 @@ impl SheetApp {
         if used == self.fonts_bound {
             return;
         }
-        craft_ui::fonts::load(ctx, theme::font_definitions_with(self.ui.language, &used));
+        // nex: patch 003 — skip font rebuild when all installed workbook fonts are already bound in Context (avoids clobbering sibling tabs).
+        if self.shared_context && fonts::installed_among(&used).iter().all(|family| fonts::is_bound(&fonts::role_key(family, false, false))) {
+            self.fonts_bound = used;
+            return;
+        }
+        let defs = theme::font_definitions_with(self.ui.language, &used);
+        let defs = if self.shared_context { theme::merge_existing_fonts(ctx, defs) } else { defs };
+        craft_ui::fonts::load(ctx, defs);
         self.fonts_bound = used;
         self.fonts_rebind = true;
         ctx.request_repaint();
