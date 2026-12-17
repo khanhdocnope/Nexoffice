@@ -15,12 +15,16 @@ fn main() -> ExitCode {
         let read_root = parse_flag(&args, "--automation-read-root");
         let write_root = parse_flag(&args, "--automation-write-root");
         if read_root.is_none() || write_root.is_none() {
-            eprintln!("Lỗi (Luật 18): lệnh `mcp` bắt buộc phải có --automation-read-root và --automation-write-root.");
+            eprintln!(
+                "Lỗi (Luật 18): lệnh `mcp` bắt buộc phải có --automation-read-root và --automation-write-root."
+            );
             return ExitCode::from(2);
         }
         println!("nexoffice-cli mcp: sẵn sàng phục vụ stdio JSON-RPC (bộ khung P6).");
         return ExitCode::SUCCESS;
     }
-    println!("Sử dụng: nexoffice-cli mcp --automation-read-root <DIR> --automation-write-root <DIR>");
+    println!(
+        "Sử dụng: nexoffice-cli mcp --automation-read-root <DIR> --automation-write-root <DIR>"
+    );
     ExitCode::SUCCESS
 }

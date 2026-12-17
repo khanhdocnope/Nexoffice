@@ -11,7 +11,7 @@
 
 /// PdfCraft as craft-update knows it, with its 128 px icon and accent colour: the update
 /// prompt shows both, and an AppImage's menu entry gets the icon.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
 pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png")),
     accent: Some([0xb7, 0x02, 0x28]),
@@ -95,6 +95,7 @@ mod agent_settings;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod agents;
 mod app;
+#[cfg(feature = "upstream-net")] // nex: patch 002
 pub(crate) mod brand;
 pub(crate) mod colour_picker;
 pub mod confined_files;
@@ -417,9 +418,10 @@ pub struct PdfCraftApp {
     /// Current Properties Default last took from typed text (none at first).
     pub fill_text_default: fill_sign::TextBorder,
     /// The update check, its prompt and the self-update.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     pub(crate) updater: craft::update::updater::Updater,
     /// The desktop app asks for a newer release once it has started (Preferences permitting).
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     pub(crate) startup_check: bool,
     /// Lists the Print dialog's printers in the background (the desktop app sets it; see
     /// [`PrinterSource`]).

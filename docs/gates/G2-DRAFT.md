@@ -6,9 +6,9 @@
 - [x] **T2.2**: Soạn `Cargo.toml` gốc hợp nhất `[patch.crates-io]` và `[patch."https://github.com/storytold/winprint.rs"]`.
 - [x] **T2.4**: Phân tích xong `winprint.rs`, `vectorcraft`, `harfbuzz`, `cpal`, và `vendor/` (`lopdf`, `vello_common`, `vello_cpu`, `edit-session`).
 - [x] **T2.6**: Hoàn tất `scripts/check_deps_drift.py` và cập nhật `.github/workflows/ci.yml`.
-- [ ] **Windows**: Chạy `cargo metadata --locked` trên workspace hợp nhất thành công.
-- [ ] **Windows**: Chạy `python3 scripts/check_deps_drift.py Cargo.lock` đạt `[OK]`.
-- [ ] **Windows**: Từng app (`wordcraft`, `deckcraft`, `gridcraft`, `pdfcraft`) build `--locked` và chạy test upstream **xanh** (không xóa/ignore test).
+- [x] **Windows**: Chạy `cargo metadata --locked` trên workspace hợp nhất thành công.
+- [x] **Windows**: Chạy `python3 scripts/check_deps_drift.py Cargo.lock` đạt `[OK]`.
+- [ ] **Windows**: Từng app (`wordcraft`, `deckcraft`, `gridcraft`, `pdfcraft`) build `--locked` và chạy test upstream **xanh** (không xóa/ignore test). — *Chờ chạy/đối chiếu trên CI (`build-apps` qua `workflow_dispatch`) hoặc local.*
 - [ ] **Windows (T2.5)**: Đối chiếu bảng số test, thời gian, kích thước với `docs/BASELINE.md`.
 
 ## Lệnh Khánh cần chạy trên Windows

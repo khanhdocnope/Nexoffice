@@ -5,9 +5,9 @@
 
 use std::borrow::Cow;
 
-use craft::ui::patterns::form_dialogs::{
-    AboutInfo, AboutLayout, AboutLink, AboutTab, Contributor as ContributorCredit, Credits, HostedAbout, ModelCredit,
-};
+#[cfg(feature = "upstream-net")] // nex: patch 002
+use craft::ui::patterns::form_dialogs::AboutLink;
+use craft::ui::patterns::form_dialogs::{AboutInfo, AboutLayout, AboutTab, Contributor as ContributorCredit, Credits, HostedAbout, ModelCredit};
 
 use crate::language_packs::language_data_tab;
 
@@ -79,46 +79,54 @@ fn about_text(identity: crate::os_window::LaunchIdentity, commit: Option<&str>) 
         crate::os_window::LaunchIdentity::NightlyV1 => {
             let version = option_env!("WORDCRAFT_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
             let commit = commit.filter(|value| !value.is_empty()).unwrap_or("unavailable");
-            (
-                crate::os_window::name_for(identity).to_string(),
-                "A free, open-source word processor written from scratch in Rust.\nPart of the Crafting Apps from the ArtCraft team.".to_string(),
-                format!("{version}\nCommit: {commit}"),
-            )
+            #[cfg(feature = "upstream-net")] // nex: patch 002
+            let blurb =
+                "A free, open-source word processor written from scratch in Rust.\nPart of the Crafting Apps from the ArtCraft team.".to_string();
+            #[cfg(not(feature = "upstream-net"))] // nex: patch 002
+            let blurb = "A free, open-source word processor written from scratch in Rust (NexOffice).".to_string();
+            (crate::os_window::name_for(identity).to_string(), blurb, format!("{version}\nCommit: {commit}"))
         }
         crate::os_window::LaunchIdentity::Stable => {
             let build = commit.map(|s| s.get(..8).unwrap_or(s)).unwrap_or(tl!("development build"));
             // The dialog's own "Version {version}" words the line, so this is the number and the build only.
             let version = crate::i18n::fmt(tl!("{version} ({build})"), &[("version", env!("CARGO_PKG_VERSION")), ("build", build)]);
-            (
-                tl!("WordCraft").to_string(),
-                tl!("A free, open-source word processor written from scratch in Rust.\nPart of the Crafting Apps from the ArtCraft team.")
-                    .to_string(),
-                version.to_string(),
-            )
+            #[cfg(feature = "upstream-net")] // nex: patch 002
+            let blurb = tl!("A free, open-source word processor written from scratch in Rust.\nPart of the Crafting Apps from the ArtCraft team.")
+                .to_string();
+            #[cfg(not(feature = "upstream-net"))] // nex: patch 002
+            let blurb = "A free, open-source word processor written from scratch in Rust (NexOffice).".to_string();
+            (tl!("WordCraft").to_string(), blurb, version.to_string())
         }
     }
 }
 
 fn about_info_for(identity: crate::os_window::LaunchIdentity, commit: Option<&str>) -> AboutInfo {
     let (name, blurb, version) = about_text(identity, commit);
-    if identity == crate::os_window::LaunchIdentity::NightlyV1 {
-        return AboutInfo::new(name, blurb, version)
-            .links([
-                AboutLink::new("getartcraft.com/apps/wordcraft".to_string(), "https://getartcraft.com/apps/wordcraft"),
-                AboutLink::new("Join us on Discord: discord.gg/artcraft".to_string(), "https://discord.gg/artcraft"),
-                AboutLink::new("Source code: github.com/storytold/wordcraft".to_string(), "https://github.com/storytold/wordcraft"),
-                // Opens only after a click; nothing is collected or sent automatically.
-                AboutLink::new("Report a problem".to_string(), "https://github.com/storytold/wordcraft/issues"),
-            ])
-            .built_with("MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.".to_string());
+    #[cfg(not(feature = "upstream-net"))] // nex: patch 002
+    {
+        return AboutInfo::new(name, blurb, version).built_with("MIT OR Apache-2.0. NexOffice (based on WordCraft).".to_string());
     }
-    AboutInfo::new(name, blurb, version)
-        .links([
-            AboutLink::new(tl!("getartcraft.com/apps/wordcraft").to_string(), "https://getartcraft.com/apps/wordcraft"),
-            AboutLink::new(tl!("Join us on Discord: discord.gg/artcraft").to_string(), "https://discord.gg/artcraft"),
-            AboutLink::new(tl!("Source code: github.com/storytold/wordcraft").to_string(), "https://github.com/storytold/wordcraft"),
-        ])
-        .built_with(tl!("MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.").to_string())
+    #[cfg(feature = "upstream-net")] // nex: patch 002
+    {
+        if identity == crate::os_window::LaunchIdentity::NightlyV1 {
+            return AboutInfo::new(name, blurb, version)
+                .links([
+                    AboutLink::new("getartcraft.com/apps/wordcraft".to_string(), "https://getartcraft.com/apps/wordcraft"),
+                    AboutLink::new("Join us on Discord: discord.gg/artcraft".to_string(), "https://discord.gg/artcraft"),
+                    AboutLink::new("Source code: github.com/storytold/wordcraft".to_string(), "https://github.com/storytold/wordcraft"),
+                    // Opens only after a click; nothing is collected or sent automatically.
+                    AboutLink::new("Report a problem".to_string(), "https://github.com/storytold/wordcraft/issues"),
+                ])
+                .built_with("MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.".to_string());
+        }
+        AboutInfo::new(name, blurb, version)
+            .links([
+                AboutLink::new(tl!("getartcraft.com/apps/wordcraft").to_string(), "https://getartcraft.com/apps/wordcraft"),
+                AboutLink::new(tl!("Join us on Discord: discord.gg/artcraft").to_string(), "https://discord.gg/artcraft"),
+                AboutLink::new(tl!("Source code: github.com/storytold/wordcraft").to_string(), "https://github.com/storytold/wordcraft"),
+            ])
+            .built_with(tl!("MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.").to_string())
+    }
 }
 
 /// The About dialog opened on `tab`, with the Language data tab after Models (`AboutTab::App(0)`). The name

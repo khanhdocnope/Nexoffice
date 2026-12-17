@@ -14,7 +14,7 @@ nexoffice-mod-sheet = { path = "../../crates/nexoffice-mod-sheet" }
 nexoffice-mod-word = { path = "../../crates/nexoffice-mod-word" }
 nexoffice-mod-pdf = { path = "../../crates/nexoffice-mod-pdf" }
 nexoffice-mod-deck = { path = "../../crates/nexoffice-mod-deck" }
-gridcraft-ui-egui = { workspace = true }
+gridcraft-ui-egui = { path = "../../upstream/gridcraft/crates/ui-egui", default-features = false }
 
 [lints]
 workspace = true

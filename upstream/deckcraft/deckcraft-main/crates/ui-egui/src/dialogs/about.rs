@@ -1,5 +1,8 @@
 use craft::ui::dialog::{DialogHost, DialogId};
-use craft::ui::patterns::form_dialogs::{AboutImage, AboutInfo, AboutLayout, AboutLink, AboutTab, HostedAbout};
+#[cfg(feature = "upstream-net")] // nex: patch 002
+use craft::ui::patterns::form_dialogs::AboutLink;
+use craft::ui::patterns::form_dialogs::{AboutImage, AboutInfo, AboutLayout, AboutTab, HostedAbout};
+#[cfg(feature = "upstream-net")] // nex: patch 002
 use deckcraft_engine::links;
 use serde_json::Value;
 
@@ -7,7 +10,7 @@ use crate::SlideApp;
 
 /// Product information shared by every opening of About.
 fn about_info() -> AboutInfo {
-    AboutInfo::new(
+    let base = AboutInfo::new(
         crate::flavor::app_name(),
         format!(
             "{}\n{}",
@@ -16,10 +19,17 @@ fn about_info() -> AboutInfo {
         ),
         build_version(),
     )
-    .mark(AboutImage::svg(crate::flavor::app_name(), include_bytes!("../../../../../assets/app-icon/deckcraft-mark.svg")))
-    .community(AboutLink::new(tl!("Join our community on Discord"), links::DISCORD))
-    .links([AboutLink::new("getartcraft.com/apps/deckcraft", links::APP_PAGE), AboutLink::new(tl!("Source on GitHub"), links::GITHUB)])
-    .built_with(tl!("MIT OR Apache-2.0 · © 2026 ArtCraft Team and the DeckCraft contributors"))
+    .mark(AboutImage::svg(crate::flavor::app_name(), include_bytes!("../../../../../assets/app-icon/deckcraft-mark.svg")));
+    #[cfg(feature = "upstream-net")] // nex: patch 002
+    {
+        base.community(AboutLink::new(tl!("Join our community on Discord"), links::DISCORD))
+            .links([AboutLink::new("getartcraft.com/apps/deckcraft", links::APP_PAGE), AboutLink::new(tl!("Source on GitHub"), links::GITHUB)])
+            .built_with(tl!("MIT OR Apache-2.0 · © 2026 ArtCraft Team and the DeckCraft contributors"))
+    }
+    #[cfg(not(feature = "upstream-net"))] // nex: patch 002
+    {
+        base.built_with("MIT OR Apache-2.0 · NexOffice (based on DeckCraft)")
+    }
 }
 
 /// "Version X.Y.Z", with the build of [`build_version`].

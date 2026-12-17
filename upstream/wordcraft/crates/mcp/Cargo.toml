@@ -8,6 +8,11 @@ description = "WordCraft MCP server: every command as a tool, headless or bridge
 [lints]
 workspace = true
 
+# nex: patch 002
+[features]
+default = ["upstream-net"]
+upstream-net = []
+
 [dependencies]
 wordcraft-doc = { workspace = true }
 wordcraft-engine = { workspace = true }

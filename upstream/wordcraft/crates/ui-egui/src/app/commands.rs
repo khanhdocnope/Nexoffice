@@ -1016,7 +1016,10 @@ impl WordApp {
                 ));
             }
             "ui.discord" => {
-                self.canvas.open_url = Some("https://discord.gg/artcraft".into());
+                #[cfg(feature = "upstream-net")] // nex: patch 002
+                {
+                    self.canvas.open_url = Some("https://discord.gg/artcraft".into());
+                }
                 json!({})
             }
             "ui.caretAnimation" => {

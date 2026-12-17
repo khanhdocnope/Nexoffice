@@ -3,11 +3,11 @@
 //! and shows the outcome of a check in `UpdateCheckDialog` on the app's `DialogHost`.
 
 // PLAN: `craft::update` needs the `update` feature of the craft facade in crates/ui-egui/Cargo.toml (pdf-hub-w1, L-206).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
 use craft::ui::dialog::DialogResult;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))]
 use craft::update::stack_dialogs::{CheckChoice, UpdateCheckDialog};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))]
 use craft::update::updater::{Action, Status};
 
 use crate::PdfCraftApp;
@@ -17,7 +17,7 @@ pub const RELEASES_PAGE: &str = "https://github.com/storytold/pdfcraft/releases"
 
 impl PdfCraftApp {
     /// Whether the app asks for a newer release on its first frame (off until the desktop app turns it on).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     pub fn set_startup_update_check(&mut self, on: bool) {
         self.startup_check = on;
     }
@@ -25,15 +25,17 @@ impl PdfCraftApp {
     /// Help ▸ Check for updates: ask for the latest release. The result dialog opens while the
     /// updater's status is not idle ([`Self::update_logic`]).
     pub fn check_for_updates(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
         self.updater.check_now();
         #[cfg(target_arch = "wasm32")]
         self.open_url(RELEASES_PAGE);
+        #[cfg(all(not(target_arch = "wasm32"), not(feature = "upstream-net")))] // nex: patch 002
+        self.notify_tr("Automatic updates are disabled in NexOffice.");
     }
 
     /// One frame of the update flow, before the dialog host runs: starts the checks, drives the
     /// startup prompt, shows the result of a check and carries out what they ask for.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     pub(crate) fn update_logic(&mut self, ctx: &egui::Context) {
         self.updater.tick(ctx);
         // Settled on the first frame: a preference turned on later waits for the next start.
@@ -68,13 +70,13 @@ impl PdfCraftApp {
         }
     }
 
-    /// Without an updater the web build has nothing to run.
-    #[cfg(target_arch = "wasm32")]
+    /// Without an updater the web/offline build has nothing to run.
+    #[cfg(any(target_arch = "wasm32", not(feature = "upstream-net")))] // nex: patch 002
     pub(crate) fn update_logic(&mut self, _ctx: &egui::Context) {}
 
     /// Whether tab `index` saves in place without a question: it has a path that is no mail
     /// temporary copy and none read back from a recovery sidecar.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     fn saves_in_place(&self, index: usize) -> bool {
         let Some(view) = self.views.get(index) else { return false };
         let path = self.session.get(view.id).and_then(|d| d.path.as_deref());
@@ -83,7 +85,7 @@ impl PdfCraftApp {
 
     /// Keeps the check-result dialog on the host while the updater has something to report, and
     /// feeds it.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     fn show_update_check(&mut self, ctx: &egui::Context) {
         if matches!(self.updater.status(), Status::Idle) {
             if self.dialogs.is_open::<UpdateCheckDialog>() {
@@ -106,7 +108,7 @@ impl PdfCraftApp {
     /// Carries out the answer to the check-result dialog. With unsaved changes Restart to Update
     /// dismisses the result and asks about them through the quit path; Cancel there leaves the
     /// update ready.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     fn answer_update_check(&mut self, ctx: &egui::Context, clean: bool) {
         let choice = match self.dialogs.take::<UpdateCheckDialog>() {
             Some(DialogResult::Ok(choice)) => choice,

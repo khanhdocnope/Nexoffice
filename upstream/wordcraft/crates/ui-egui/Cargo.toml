@@ -8,6 +8,11 @@ description = "WordCraft egui front end (Word-style ribbon UI); swappable: nothi
 [lints]
 workspace = true
 
+# nex: patch 002
+[features]
+default = ["upstream-net"]
+upstream-net = ["craft/update", "wordcraft-engine/font-store"]
+
 [dependencies]
 # The craft libraries through their one facade (`craft::ui`, `craft::i18n`, `craft::window`, `craft::update`, ...),
 # at the workspace's one craft-libs pin.
@@ -23,7 +28,8 @@ wordcraft-doc = { workspace = true }
 wordcraft-fonts = { workspace = true }
 wordcraft-layout = { workspace = true }
 wordcraft-render = { workspace = true }
-wordcraft-engine = { workspace = true }
+# nex: patch 002
+wordcraft-engine = { path = "../engine", default-features = false }
 wordcraft-zotero = { workspace = true }
 egui = { workspace = true, features = ["default_fonts", "monochrome_emoji_fonts"] }
 egui_extras = { workspace = true }
@@ -52,7 +58,8 @@ zbus = "=5.19.0"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 # The native file dialogs (rfd) and the self-updater (ureq, ring) do not build for wasm32.
-craft = { workspace = true, features = ["dialogs", "update"] }
+# nex: patch 002
+craft = { workspace = true, features = ["dialogs"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The browser clock (`SystemTime::now()`/`Instant::now()` panic on wasm32).

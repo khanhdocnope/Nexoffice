@@ -8,11 +8,20 @@ use craft::behavior::{DisplayOrder, ItemSource, SizeHint};
 use craft::keymap::CommandRef;
 use craft::theme::TypeRole;
 use craft::theme::variant::{Tone, Variant};
-use craft::ui::buttons::{Button, IconButton};
+use craft::ui::buttons::Button;
+#[cfg(feature = "upstream-net")] // nex: patch 002
+use craft::ui::buttons::IconButton;
 use craft::ui::contract::Gap;
-use craft::ui::contract::{ActivateOn, CollectionEvent, Pad, Props as _, RowAlign, Show as _, ShowCollection as _, ShowContainer as _, clicked};
-use craft::ui::display::{PictureSize, Text};
-use craft::ui::layout_components::{Row, Stack};
+#[cfg(feature = "upstream-net")] // nex: patch 002
+use craft::ui::contract::RowAlign;
+use craft::ui::contract::{ActivateOn, CollectionEvent, Pad, Props as _, Show as _, ShowCollection as _, ShowContainer as _, clicked};
+#[cfg(feature = "upstream-net")] // nex: patch 002
+use craft::ui::display::PictureSize;
+use craft::ui::display::Text;
+#[cfg(feature = "upstream-net")] // nex: patch 002
+use craft::ui::layout_components::Row;
+use craft::ui::layout_components::Stack;
+#[cfg(feature = "upstream-net")] // nex: patch 002
 use craft::ui::list::ThumbSize;
 use craft::ui::notices::Notice;
 use craft::ui::runtime::env::Env;
@@ -22,7 +31,9 @@ use craft::ui::style::{DataColor, SurfaceKind};
 use craft::ui::tile_grid::{CaptionPlace, GridZoom, Tile, TileGrid, TilePartEvent};
 use pdfcraft_engine::catalog::{self, ToolGroup};
 
-use crate::{PdfCraftApp, brand, panels::human_size};
+#[cfg(feature = "upstream-net")] // nex: patch 002
+use crate::brand;
+use crate::{PdfCraftApp, panels::human_size};
 
 pub mod folders_ui;
 
@@ -34,7 +45,9 @@ enum Asked {
     Open,
     Unpin(&'static str),
     PinTools,
+    #[cfg(feature = "upstream-net")] // nex: patch 002
     CloseCommunityCard,
+    #[cfg(feature = "upstream-net")] // nex: patch 002
     Link(&'static str),
 }
 
@@ -162,6 +175,7 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
             let _ = Text::new(tl!("Welcome to PdfCraft").to_string()).role(TypeRole::Display).show(ui);
             let _ = Text::new(tl!("An open-source PDF workbench — local, private, and scriptable.").to_string()).show(ui);
         });
+    #[cfg(feature = "upstream-net")] // nex: patch 002
     if community_card {
         screen = screen.section(StartPlace::BeforeRecent, |ui, _| {
             Stack::new().label(tl!("Join the ArtCraft community")).fill_width().surface(SurfaceKind::Raised).pad(Pad::Roomy).show(ui, |ui, _| {
@@ -187,6 +201,8 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
             });
         });
     }
+    #[cfg(not(feature = "upstream-net"))] // nex: patch 002
+    let _ = community_card;
     screen = screen
         .section(StartPlace::BeforeRecent, |ui, _| {
             Stack::new().label(tl!("Recommended tools")).fill_width().surface(SurfaceKind::Raised).pad(Pad::Roomy).show(ui, |ui, _| {
@@ -261,7 +277,9 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
             Asked::Unpin(id) => app.unpin_tool(id),
             // PLAN: assumed `PdfCraftApp::open_pin_tools(&mut self)` (pdf-dialogs-w9).
             Asked::PinTools => app.open_pin_tools(),
+            #[cfg(feature = "upstream-net")] // nex: patch 002
             Asked::CloseCommunityCard => app.community_card_closed = true,
+            #[cfg(feature = "upstream-net")] // nex: patch 002
             Asked::Link(id) => {
                 app.execute(ui.ctx(), id);
             }

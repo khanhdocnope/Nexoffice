@@ -10,7 +10,7 @@ egui = { workspace = true }
 rfd = { workspace = true }
 nexoffice-host = { path = "../nexoffice-host" }
 gridcraft-engine = { workspace = true }
-gridcraft-ui-egui = { path = "../../upstream/gridcraft/crates/ui-egui" }
+gridcraft-ui-egui = { path = "../../upstream/gridcraft/crates/ui-egui", default-features = false }
 
 [lints]
 workspace = true

@@ -1,8 +1,9 @@
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
+use super::UPDATE_APP;
 use super::state::{DocumentCopyJob, LeftPanel, LinkOrigin, Mode, PasswordPrompt, PendingLink, QuickTool, RecentFile, RightPanel, UnlockPrompt};
 #[cfg(not(target_arch = "wasm32"))]
 use super::state::{OpenOutcome, OpenRequest, PendingRemoteLink};
-#[cfg(not(target_arch = "wasm32"))]
-use super::{APP_INFO, PendingDestination, PendingOpen, UPDATE_APP, open_worker, recovery};
+use super::{APP_INFO, PendingDestination, PendingOpen, open_worker, recovery};
 use super::{
     CommentClip, DocId, DocView, PdfCraftApp, PrintDraft, PropsTab, RedactPrefs, RedactSearchDraft, Session, a11y_ui, actions_ui, canvas, chrome,
     combine_ui, comments, content_ui, dialogs, edit_text_ui, export_ui, fill_sign, i18n, measure_ui, object_ui, ocr_ui, ocr_verify, panes, persist,
@@ -50,8 +51,10 @@ pub(crate) use files::same_file;
 pub(crate) use prefs::{MAX_AUTHOR_CHARS, date_text_for_pdf};
 
 /// Where the update check asks for the newest release, in place of GitHub (tests).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
 pub type UpdateSource = craft::update::updater::CheckSource;
+#[cfg(all(not(target_arch = "wasm32"), not(feature = "upstream-net")))] // nex: patch 002
+pub type UpdateSource = ();
 
 /// The services [`PdfCraftApp::with_host`] builds the app over: the real ones from
 /// [`AppServices::system`], or a test's (`Wake::none()`, an inline watch).
@@ -59,7 +62,7 @@ pub struct AppServices {
     wake: Wake,
     clipboard: Clipboard,
     recovery_dir: Option<PathBuf>,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     updater: craft::update::updater::Updater,
     intake: FileIntake,
     #[cfg(not(target_arch = "wasm32"))]
@@ -78,7 +81,7 @@ impl AppServices {
         intake: FileIntake,
         #[cfg(not(target_arch = "wasm32"))] watch: craft::platform::watch::FileWatch<DocId>,
     ) -> Self {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
         let updater = {
             let updater = craft::update::updater::Updater::new(&UPDATE_APP, pdfcraft_engine::build_info::version().to_string());
             match update_source {
@@ -86,11 +89,13 @@ impl AppServices {
                 None => updater,
             }
         };
+        #[cfg(all(not(target_arch = "wasm32"), not(feature = "upstream-net")))] // nex: patch 002
+        let _ = update_source;
         Self {
             wake,
             clipboard,
             recovery_dir,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
             updater,
             intake,
             #[cfg(not(target_arch = "wasm32"))]
@@ -100,7 +105,7 @@ impl AppServices {
 
     /// These services with `updater` in place of the one over the update source: an updater
     /// whose update has already installed (craft-update's `Updater::ready_for_tests`).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     pub fn with_updater(mut self, updater: craft::update::updater::Updater) -> Self {
         self.updater = updater;
         self
@@ -227,7 +232,7 @@ impl PdfCraftApp {
             wake,
             clipboard,
             recovery_dir,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
             updater,
             intake,
             #[cfg(not(target_arch = "wasm32"))]
@@ -359,8 +364,9 @@ impl PdfCraftApp {
             fill_text_border_color: None,
             fill_text_border_shape: pdfcraft_engine::BorderShape::Rectangle,
             fill_text_default: fill_sign::TextBorder::NONE,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
             updater,
+            #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
             startup_check: false,
             printer_source: None,
             options_source: None,
@@ -790,7 +796,7 @@ impl eframe::App for PdfCraftApp {
 
     /// Starts an update that waits for the exit. On macOS the process ends before the app is dropped.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
         if !crate::settings::is_nightly() {
             self.updater.start_pending_update();
         }
@@ -825,7 +831,7 @@ impl PdfCraftApp {
     /// itself ([`Self::is_dirty`], [`Self::save_active`]).
     pub fn embedded_logic(&mut self, ctx: &egui::Context) {
         self.begin_logic();
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
         self.update_logic(ctx);
         let scope = self.agent_scope();
         crate::agent_scope::confine(scope.as_ref(), || self.guarded_frame(ctx, |app| app.logic_unguarded(ctx)));

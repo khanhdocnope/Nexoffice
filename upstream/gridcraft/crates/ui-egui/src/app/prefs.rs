@@ -1,4 +1,4 @@
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
 use super::updates_ui;
 use super::{SheetApp, desktop_theme};
 
@@ -31,7 +31,7 @@ impl SheetApp {
     /// web). A found release opens the update prompt; nothing is shown when GridCraft is current.
     /// A nightly channel has no update feed of its own: the Launcher installs and replaces it.
     pub fn start_update_check(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
         if crate::channel::stable_services_allowed() {
             updates_ui::start(self, false);
         }
@@ -41,15 +41,24 @@ impl SheetApp {
     pub fn check_for_updates(&mut self) {
         // Never from the nightly channel: a check would download into, and record in, the stable
         // app's folders, and an install would replace a Launcher-managed copy.
-        if !crate::channel::stable_services_allowed() {
-            self.message = Some((crate::channel::name().into(), "GridCraft Nightly is updated by ArtCraft Launcher.".into()));
-            return;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        updates_ui::start(self, true);
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
         {
-            self.message = Some(("GridCraft".into(), "The web version is always the latest release.".into()));
+            if !crate::channel::stable_services_allowed() {
+                self.message = Some((crate::channel::name().into(), "GridCraft Nightly is updated by ArtCraft Launcher.".into()));
+                return;
+            }
+            updates_ui::start(self, true);
+        }
+        #[cfg(any(target_arch = "wasm32", not(feature = "upstream-net")))] // nex: patch 002
+        {
+            #[cfg(target_arch = "wasm32")]
+            {
+                self.message = Some(("GridCraft".into(), "The web version is always the latest release.".into()));
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                self.message = Some(("NexOffice".into(), "Automatic updates are disabled in NexOffice.".into()));
+            }
         }
     }
 
@@ -57,7 +66,7 @@ impl SheetApp {
     /// exited (a no-op on the web, and when no update is ready). Call it in `on_exit` when the
     /// process ends there, since the app is then never dropped.
     pub fn start_pending_update(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
         updates_ui::start_pending_update(self);
     }
 }

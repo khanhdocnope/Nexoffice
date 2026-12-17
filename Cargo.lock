@@ -6672,6 +6672,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexoffice-cli"
+version = "0.1.0"
+
+[[package]]
 name = "nexoffice-host"
 version = "0.1.0"
 dependencies = [

@@ -13,7 +13,7 @@ macro_rules! tl {
 }
 
 /// DeckCraft's identity for the update prompt and installed application menu.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
 pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
     icon_png: Some(include_bytes!("../../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.deckcraft.png")),
     accent: Some([0xf0, 0x7a, 0x1e]),
@@ -72,7 +72,7 @@ use app::web_image_files;
 pub use app::{AppError, key_name};
 use canvas::preview;
 pub use canvas::squiggles;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
 use dialogs::updates_ui;
 pub use panels as panes;
 pub use panels::{animtimeline, fillui, notes, selpane, thumbs};
@@ -251,7 +251,7 @@ pub struct SlideApp {
     pending_urls: Vec<String>,
     #[cfg(not(target_arch = "wasm32"))]
     print_previews: craft::platform::temp::TempFiles,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     updates_rt: updates_ui::Runtime,
     /// Selection pane: folded groups and the Shift-run anchor.
     pub selpane: selpane::State,

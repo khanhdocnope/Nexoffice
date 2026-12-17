@@ -297,7 +297,7 @@ pub fn handle(app: &mut SlideApp, ctx: &egui::Context, req: &ControlRequest) -> 
             }
             wrap(app.run("app.reuseSlidesDialog", p.clone()))
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
         "ui.update.offer" => {
             let Some(tag) = s("tag") else { return err("missing `tag`") };
             wrap(crate::updates_ui::offer(app, tag).map(|()| Value::Null))

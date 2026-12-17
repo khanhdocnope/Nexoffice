@@ -1,6 +1,6 @@
 use super::catalog::{START_SCREEN, edit_command_of, is_ui_command};
 use super::files::SaveOutcome;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
 use super::updates_ui;
 use super::{SlideApp, Value, ViewMode, backstage, doc_window, json, media, qat};
 use crate::i18n;
@@ -283,8 +283,10 @@ impl SlideApp {
             "app.about" => self.open_dialog("about", p.clone()),
             "app.checkUpdates" => {
                 // Nightly is updated by ArtCraft Launcher; its stable updater must stay idle.
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
                 updates_ui::request_check(self)?;
+                #[cfg(all(not(target_arch = "wasm32"), not(feature = "upstream-net")))] // nex: patch 002
+                return Err("updates are disabled in NexOffice".into());
                 #[cfg(target_arch = "wasm32")]
                 return Err("updates are handled by the browser: reload the page".into());
             }

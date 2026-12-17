@@ -3,7 +3,7 @@ pub(crate) mod scheme;
 
 use super::services::Services;
 use super::state::{FilePlace, FilePurpose, LocatedPlace, RECENT_MAX, ViewMode};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
 use super::updates_ui;
 use super::{
     AnimPreview, FileTarget, HashMap, InputTarget, Perf, Platform, Session, SlideApp, Target, UiRequest, Value, backstage, dialogs, doc_window, json,
@@ -240,7 +240,7 @@ impl SlideApp {
             pending_urls: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             print_previews: Default::default(),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
             updates_rt: Default::default(),
             selpane: Default::default(),
             align_to: None,
@@ -295,6 +295,7 @@ impl SlideApp {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            #[cfg(feature = "upstream-net")] // nex: patch 002
             self.start_pending_update();
             self.cleanup_print_previews();
         }
@@ -317,13 +318,13 @@ impl SlideApp {
     }
 
     /// Enables the desktop's automatic release check.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     pub fn enable_update_checks(&mut self) {
         updates_ui::enable(self);
     }
 
     /// Starts the prepared update helper after settings have been saved.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
     pub fn start_pending_update(&mut self) {
         updates_ui::start_pending_update(self);
     }
@@ -449,7 +450,7 @@ impl SlideApp {
         if WindowHost::of(ctx).injected_idle() {
             self.drain_intake(ctx);
             self.poll_opening();
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
             updates_ui::tick(self, ctx);
             self.take_file_answers();
         }

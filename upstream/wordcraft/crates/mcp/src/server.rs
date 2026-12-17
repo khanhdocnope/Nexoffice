@@ -79,10 +79,17 @@ struct WordcraftTools {
 
 impl Tools for WordcraftTools {
     fn instructions(&self) -> String {
-        format!(
-            "{INSTRUCTIONS} Backend: {}. Community: https://discord.gg/artcraft · https://getartcraft.com/apps/wordcraft · https://github.com/storytold/wordcraft",
-            self.backend.describe()
-        )
+        #[cfg(feature = "upstream-net")] // nex: patch 002
+        {
+            format!(
+                "{INSTRUCTIONS} Backend: {}. Community: https://discord.gg/artcraft · https://getartcraft.com/apps/wordcraft · https://github.com/storytold/wordcraft",
+                self.backend.describe()
+            )
+        }
+        #[cfg(not(feature = "upstream-net"))] // nex: patch 002
+        {
+            format!("{INSTRUCTIONS} Backend: {}.", self.backend.describe())
+        }
     }
 
     fn list(&mut self) -> Vec<Value> {
@@ -126,7 +133,10 @@ impl Server {
     pub fn new(backend: Box<dyn Backend>) -> Self {
         let info = Info { name: "wordcraft", title: "WordCraft", version: env!("CARGO_PKG_VERSION"), max_line: MAX_REQUEST_LINE };
         let options = Options {
+            #[cfg(feature = "upstream-net")] // nex: patch 002
             website_url: Some("https://getartcraft.com/apps/wordcraft".into()),
+            #[cfg(not(feature = "upstream-net"))] // nex: patch 002
+            website_url: None,
             // Clients read every tool failure from the result, as before the shared core.
             tool_errors_as_results: true,
             strict_request_ids: true,

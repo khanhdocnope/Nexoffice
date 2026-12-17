@@ -489,9 +489,12 @@ impl PdfCraftApp {
                 }
             }
             link if pdfcraft_engine::links::for_command(link).is_some() => {
+                #[cfg(feature = "upstream-net")] // nex: patch 002
                 if let Some(l) = pdfcraft_engine::links::for_command(link) {
                     self.open_url(l.url);
                 }
+                #[cfg(not(feature = "upstream-net"))] // nex: patch 002
+                let _ = link;
             }
             "app.preferences" => self.open_preferences(),
             "protect.remove_hidden" => self.open_remove_hidden(),

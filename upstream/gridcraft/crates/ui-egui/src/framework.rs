@@ -114,14 +114,14 @@ impl SheetApp {
 
     /// The framework dialogs open on [`SheetApp::framework_dialogs`], once per frame after GridCraft's own UI.
     pub(crate) fn run_framework_dialogs(&mut self, ui: &mut egui::Ui) {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
         let (commands_before, releases_url) = (
             ui.ctx().output(|output| output.commands.len()),
             // The result dialog can emit its link and close during the same pass.
             self.services.open_url.as_ref().and_then(|_| crate::updates_ui::result_releases_link(self)),
         );
         self.framework_dialogs.run(ui);
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
         if let Some(open) = &self.services.open_url {
             let prompt_url =
                 self.framework_dialogs.get::<craft_update::stack_dialogs::UpdatePromptDialog>().map(|prompt| prompt.release().html_url.as_str());
@@ -137,7 +137,7 @@ impl SheetApp {
 
 /// The shared update dialogs emit egui URL commands that desktop eframe leaves unhandled.
 /// Take the expected link from this pass, leaving earlier and unrelated commands in place.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
 fn take_update_dialog_link(ctx: &egui::Context, commands_before: usize, url: &str) -> bool {
     ctx.output_mut(|output| {
         let mut index = 0;
@@ -185,7 +185,7 @@ fn window_cancel(ctx: &egui::Context, take: bool) -> bool {
     pending
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
 mod tests {
     use std::{cell::RefCell, rc::Rc};
 

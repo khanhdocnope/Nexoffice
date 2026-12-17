@@ -8,7 +8,7 @@ members = [
     "crates/nexoffice-mod-pdf",
     "crates/nexoffice-mod-deck",
     "apps/nexoffice",
-    # "apps/nexoffice-cli",
+    "apps/nexoffice-cli",
 
     # Các module upstream (được hợp nhất từ P2; bỏ apps/* khi gắn host ở P4)
     "upstream/gridcraft/crates/*",

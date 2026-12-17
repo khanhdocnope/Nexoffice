@@ -125,7 +125,8 @@ fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let out = TitleBar::new()
         .trailing(|ui, _| {
             // One click to the community, from anywhere in the app (hidden in embedded mode, #2490).
-            if !embedded {
+            if !embedded && cfg!(feature = "upstream-net") {
+                // nex: patch 002
                 Button::command("help.discord")
                     .label("Discord")
                     .icon(IconId::new("messages-square"))

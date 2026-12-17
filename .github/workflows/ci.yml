@@ -45,6 +45,21 @@ jobs:
       # thi khong, nen goi chung trong mot lan `--workspace` se lech chu ky `App::on_exit`.
       - name: Cargo check workspace
         run: cargo check --workspace --locked --exclude gridcraft --exclude deckcraft --exclude wordcraft --exclude pdfcraft
+      - name: Verify nexoffice excludes craft-update
+        shell: pwsh
+        run: |
+          $out = cargo tree -p nexoffice --locked -i craft-update 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error $out
+            exit $LASTEXITCODE
+          }
+          if ($out -match "craft-update v") {
+            Write-Error "craft-update must not appear in nexoffice dependency graph:`n$out"
+            exit 1
+          }
+          Write-Host "OK: craft-update is excluded from nexoffice"
+      - name: Cargo check nexoffice (offline features)
+        run: cargo check -p nexoffice -p nexoffice-cli --locked
       - name: Run host tests
         run: cargo test -p nexoffice-host --locked
 

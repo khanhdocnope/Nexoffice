@@ -10,7 +10,8 @@ workspace = true
 
 [dependencies]
 wordcraft-doc = { workspace = true }
-wordcraft-engine = { workspace = true }
+# nex: patch 002
+wordcraft-engine = { path = "../engine", default-features = false }
 wordcraft-formats = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

@@ -9,6 +9,11 @@ rust-version = "1.95"
 [lints]
 workspace = true
 
+# nex: patch 002
+[features]
+default = ["upstream-net"]
+upstream-net = ["craft/update"]
+
 [dependencies]
 # The framework facade with the crates the UI uses (owed by pdf-hub-w1, which owns this manifest).
 craft = { workspace = true, features = ["ui", "ui-app","draw", "pages", "print", "review", "docpath", "font-catalog", "text", "text-font-picker", "text-find", "font-manager", "theme-store", "imaging", "window", "settings", "platform", "platform-clipboard", "atomic", "automation", "keymap", "menu", "quit", "web-host"] }
@@ -61,7 +66,8 @@ skrifa = "0.44"
 # (`dialogs`) sit on rfd's blocking panels and threads, so they are native too; the web saves through the
 # platform's BrowserFiles (`editing/save.rs`).
 # Agents in the open window (`agents.rs`): the ArtCraft Launcher's switch, the link host and the Agents page.
-craft = { workspace = true, features = ["update", "platform-clipboard-system", "dialogs", "automation-agents", "control-agents"] }
+# nex: patch 002
+craft = { workspace = true, features = ["platform-clipboard-system", "dialogs", "automation-agents", "control-agents"] }
 # Control-channel tokens.
 getrandom = "0.4"
 # Create ▸ Clipboard (images; already in the tree through egui-winit).

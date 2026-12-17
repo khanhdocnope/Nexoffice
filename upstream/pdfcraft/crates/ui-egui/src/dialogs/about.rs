@@ -1,15 +1,20 @@
 //! Help ▸ About: the framework's hosted About dialog over the app's info and the baked credits.
 
 use craft::behavior::IconId;
-use craft::ui::patterns::form_dialogs::{AboutImage, AboutInfo, AboutLink, AboutTab, HostedAbout};
+#[cfg(feature = "upstream-net")] // nex: patch 002
+use craft::ui::patterns::form_dialogs::AboutImage;
+use craft::ui::patterns::form_dialogs::{AboutInfo, AboutLink, AboutTab, HostedAbout};
 
 use crate::PdfCraftApp;
 
 /// The ArtCraft mark, unmodified (AGENTS.md §1.2); the framework draws it through its SVG picture.
+#[cfg(feature = "upstream-net")] // nex: patch 002
 const MARK: &[u8] = include_bytes!("../../../../docs/brand/artcraft-mark.svg");
 /// The ArtCraft wordmark for a light theme.
+#[cfg(feature = "upstream-net")] // nex: patch 002
 const LOGO: &[u8] = include_bytes!("../../../../docs/brand/artcraft-logo.svg");
 /// The ArtCraft wordmark for a dark theme, which the light one would not read on.
+#[cfg(feature = "upstream-net")] // nex: patch 002
 const LOGO_WHITE: &[u8] = include_bytes!("../../../../docs/brand/artcraft-logo-white.svg");
 
 /// The address of the About window's Copy button. The framework's link row reports an activated link's
@@ -24,21 +29,33 @@ fn info(version: Option<&str>) -> AboutInfo {
         "PdfCraft",
         tl!("A clean-room, open-source PDF application written in Rust. MIT OR Apache-2.0."),
         pdfcraft_engine::build_info::version_reported(version),
-    )
-    .mark(AboutImage::svg("ArtCraft", MARK))
-    .part_of(AboutImage::svg("ArtCraft", LOGO).dark(LOGO_WHITE))
-    .built_with("Rendering: hayro (bootstrap) · UI: egui · Icons: Lucide (ISC) · Fonts: Inter, JetBrains Mono, Dancing Script (OFL)");
+    );
+    #[cfg(feature = "upstream-net")] // nex: patch 002
+    let info = info
+        .mark(AboutImage::svg("ArtCraft", MARK))
+        .part_of(AboutImage::svg("ArtCraft", LOGO).dark(LOGO_WHITE))
+        .built_with("Rendering: hayro (bootstrap) · UI: egui · Icons: Lucide (ISC) · Fonts: Inter, JetBrains Mono, Dancing Script (OFL)");
+    #[cfg(not(feature = "upstream-net"))] // nex: patch 002
+    let info = info
+        .built_with("NexOffice · Rendering: hayro (bootstrap) · UI: egui · Icons: Lucide (ISC) · Fonts: Inter, JetBrains Mono, Dancing Script (OFL)");
     let copy = AboutLink::new(tl!("Copy version info").to_string(), COPY_LINK).icon(IconId::new("copy"));
-    info.links(
-        pdfcraft_engine::links::LINKS
-            .iter()
-            .enumerate()
-            .map(|(i, l)| {
-                let label = if i == 0 { tl!("Join our Discord") } else { tl!(l.label) };
-                AboutLink::new(label.to_string(), l.url).icon(IconId::new(l.icon))
-            })
-            .chain(std::iter::once(copy)),
-    )
+    #[cfg(feature = "upstream-net")] // nex: patch 002
+    {
+        info.links(
+            pdfcraft_engine::links::LINKS
+                .iter()
+                .enumerate()
+                .map(|(i, l)| {
+                    let label = if i == 0 { tl!("Join our Discord") } else { tl!(l.label) };
+                    AboutLink::new(label.to_string(), l.url).icon(IconId::new(l.icon))
+                })
+                .chain(std::iter::once(copy)),
+        )
+    }
+    #[cfg(not(feature = "upstream-net"))] // nex: patch 002
+    {
+        info.links(std::iter::once(copy))
+    }
 }
 
 impl PdfCraftApp {
