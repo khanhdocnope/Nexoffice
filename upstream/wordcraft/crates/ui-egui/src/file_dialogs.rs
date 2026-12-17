@@ -165,7 +165,7 @@ pub(crate) enum Asked {
 impl WordApp {
     // nex: patch 003 — a file dialog (Open, Save As...) is waiting for its answer.
     pub fn is_picking_file(&self) -> bool {
-        self.host.files().pending_pick().is_some()
+        self.file_dialog_open() || self.host.files().pending_pick().is_some()
     }
 
     /// Queue picks locally for a desktop host that parents panels by window.

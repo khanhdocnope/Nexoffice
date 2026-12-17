@@ -81,7 +81,8 @@ pub(crate) fn show(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut WordApp) {
     {
         let _ = a.run("file.rename", json!({}));
     }
-    if out.close_requested {
+    // nex: patch 003 — embedded tabs live inside NexOffice's window; tab close belongs to the host.
+    if out.close_requested && app.try_borrow().is_ok_and(|a| !a.is_embedded()) {
         // The bar never closes the window: the close goes to the OS as its own close button's does, so it passes
         // the unsaved-documents guard.
         let ctx = ui.ctx().clone();

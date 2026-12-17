@@ -46,8 +46,54 @@ impl WordApp {
     /// Embedded in a host: every document shows in the one window the host draws, never in native
     /// windows of its own (the windowless root of the desktop app does not exist there).
     pub fn embedded(mut self) -> Self {
+        static NEXT_EMBEDDED_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         self.windows.set_single_window();
+        if self.embedded_id.is_none() {
+            self.embedded_id = Some(NEXT_EMBEDDED_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        }
         self
+    }
+
+    pub(crate) fn is_embedded(&self) -> bool {
+        self.embedded_id.is_some()
+    }
+
+    pub(crate) fn shell_window_key(&self) -> craft::ui::runtime::env::WindowKey {
+        match self.embedded_id {
+            Some(id) => craft::ui::runtime::env::WindowKey::new(format!("word-tab-{id}")),
+            None => self.windows.window_key(),
+        }
+    }
+
+    /// The configured UI language preference (`auto`, `en`, `vi`, ...).
+    pub fn language(&self) -> &str {
+        &self.ui.language
+    }
+
+    /// The effective UI language code resolved from `language()` (falls back to `en` when a catalog is not embedded).
+    pub fn effective_language(&self) -> &'static str {
+        crate::i18n::Lang::from_pref(&self.ui.language).code()
+    }
+
+    /// Set the UI language preference (`auto` or a language code in `i18n::LANGUAGES`) and sync `Host` / catalogs.
+    pub fn set_language(&mut self, pref: &str) -> Result<&'static str, String> {
+        let code = if pref.eq_ignore_ascii_case(crate::i18n::AUTO) {
+            crate::i18n::AUTO
+        } else if let Some(norm) = crate::i18n::normalize_pref(pref) {
+            norm
+        } else if let Some(info) = crate::i18n::LANGUAGES.iter().find(|l| l.code.eq_ignore_ascii_case(pref)) {
+            info.code
+        } else {
+            let codes: Vec<&str> = crate::i18n::LANGUAGES.iter().map(|l| l.code).collect();
+            return Err(format!("unknown language `{pref}`; use auto or one of {}", codes.join(", ")));
+        };
+        self.ui.language = code.to_string();
+        self.applied_editing = None;
+        let lang = self.sync_language();
+        if let Some(ctx) = &self.ctx {
+            ctx.request_repaint();
+        }
+        Ok(lang.code())
     }
 
     /// Whether any open document has unsaved changes.
@@ -70,13 +116,46 @@ impl WordApp {
     /// refused (a format that can't keep everything, an invalid draft...).
     pub fn save_active(&mut self) -> Result<bool, String> {
         self.run("file.save", json!({}))?;
-        if !self.is_dirty() {
-            Ok(true)
-        } else if self.is_picking_file() {
+        if self.is_picking_file() {
             Ok(false)
+        } else if !self.is_dirty() {
+            Ok(true)
         } else {
             Err("Chưa lưu: định dạng này không giữ hết nội dung, hoặc tài liệu cần xác nhận trong tab".to_string())
         }
+    }
+
+    /// The host's Save As: File › Save As on the active document.
+    pub fn save_as_active(&mut self) -> Result<bool, String> {
+        self.run("file.saveAs", json!({}))?;
+        if self.is_picking_file() {
+            Ok(false)
+        } else if !self.is_dirty() {
+            Ok(true)
+        } else {
+            Err("Chưa lưu: định dạng này không giữ hết nội dung, hoặc tài liệu cần xác nhận trong tab".to_string())
+        }
+    }
+
+    /// Load user-installed fonts from `dir` into WordCraft's global font database.
+    pub fn load_user_fonts(dir: &std::path::Path) {
+        wordcraft_fonts::FontDb::global().load_user_fonts(dir);
+    }
+
+    /// System clipboard configured with PNG decoding for host `InstallSpec` wiring.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn system_clipboard() -> craft::platform::clipboard::Clipboard {
+        use craft::platform::clipboard::{Clipboard, ClipboardImage, SystemClipboard};
+        let decode = |bytes: &[u8]| -> Option<ClipboardImage> {
+            let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?.into_rgba8();
+            let (w, h) = img.dimensions();
+            let (w, h) = (w as usize, h as usize);
+            if w == 0 || h == 0 || w > 16_000 || h > 16_000 || w.saturating_mul(h) > 50_000_000 {
+                return None;
+            }
+            Some(ClipboardImage { width: w, height: h, rgba: img.into_raw() })
+        };
+        Clipboard::new(SystemClipboard::new().decoder(decode))
     }
 
     /// Follow the session's active document. When it isn't the one the window last showed, the

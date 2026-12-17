@@ -146,6 +146,8 @@ impl WordApp {
             saves_in_flight: Vec::new(),
             file_panel_queue: None,
             fallback_chooser: false,
+            // nex: patch 003
+            embedded_id: None,
             font_generation: wordcraft_fonts::FontDb::global().generation(),
             #[cfg(test)]
             font_catalog: None,
@@ -292,13 +294,20 @@ impl WordApp {
             );
         }
         self.fonts_frames = self.fonts_frames.saturating_add(1).min(2);
+        // nex: patch 003 — shared language sync helper across frame_input, frame_logic, frame_ui, and host setters.
+        let _ = self.sync_language();
+        let commands: CommandInput = self.command_input();
+        FrameInput::new(self.root_env()).commands(commands).host(self.host.clone())
+    }
+
+    // nex: patch 003 — apply self.ui.language to the thread-local catalog and Host.
+    pub(crate) fn sync_language(&mut self) -> i18n::Lang {
         let lang = i18n::Lang::from_pref(&self.ui.language);
         i18n::apply_language(lang);
         if self.host.lang() != lang.craft_lang() {
             self.host = std::sync::Arc::new(self.host.with_lang(lang.craft_lang()));
         }
-        let commands: CommandInput = self.command_input();
-        FrameInput::new(self.root_env()).commands(commands).host(self.host.clone())
+        lang
     }
 
     /// Start-up with no document to open (#766): show File › Home (Blank document, the templates
@@ -352,7 +361,8 @@ impl WordApp {
 
     /// [`WordApp::logic`] inside the frame's roots, if any.
     fn frame_logic(&mut self, ctx: &egui::Context) {
-        let lang = i18n::Lang::from_pref(&self.ui.language);
+        // nex: patch 003 — keep thread-local language synced when multiple embedded tabs tick logic().
+        let lang = if self.is_embedded() { self.sync_language() } else { i18n::Lang::from_pref(&self.ui.language) };
         if self.ctx.is_none() {
             theme::set_dark_text_curve(ctx);
             self.ctx = Some(ctx.clone());
@@ -458,6 +468,10 @@ impl WordApp {
 
     /// [`WordApp::ui`] inside the frame's roots, if any.
     fn frame_ui(&mut self, ui: &mut egui::Ui) {
+        // nex: patch 003 — ensure this tab's language is active even if an inactive tab ran logic() after frame_input().
+        if self.is_embedded() {
+            let _ = self.sync_language();
+        }
         if self.windows.native() {
             self.windows_ui(ui);
         } else {
