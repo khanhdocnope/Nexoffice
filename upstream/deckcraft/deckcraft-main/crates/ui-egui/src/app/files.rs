@@ -499,6 +499,42 @@ impl SlideApp {
         }
     }
 
+    // nex: patch 003 — trạng thái và lưu cho host NexOffice.
+
+    /// Whether any open presentation has unsaved changes.
+    pub fn is_dirty(&self) -> bool {
+        self.session.documents().iter().any(|d| d.is_dirty())
+    }
+
+    /// The file of the active presentation, `None` for one never saved (or none open).
+    pub fn current_path(&self) -> Option<PathBuf> {
+        self.session.active().and_then(|d| d.path.as_ref()).map(PathBuf::from)
+    }
+
+    /// The active presentation's title (empty when none is open).
+    pub fn current_title(&self) -> String {
+        self.session.active().map(|d| d.title()).unwrap_or_default()
+    }
+
+    /// The host's Save: `Ok(true)` once written, `Ok(false)` while a file dialog or write is still pending,
+    /// `Err` when it fails or the user cancels the picker.
+    pub fn save_active_for_host(&mut self) -> Result<bool, String> {
+        let Some(uid) = self.session.active().map(|d| d.uid) else {
+            return Err("Không có bản trình bày nào đang mở".to_string());
+        };
+        match self.save_document(uid) {
+            SaveOutcome::Saved | SaveOutcome::Downloaded => Ok(true),
+            SaveOutcome::Pending => Ok(false),
+            SaveOutcome::Cancelled => Err("Đã hủy lưu".to_string()),
+            SaveOutcome::Failed(reason) => Err(reason),
+        }
+    }
+
+    /// A save of any open presentation still waits for its file dialog or write.
+    pub fn is_saving(&self) -> bool {
+        self.session.documents().iter().any(|d| self.document_save_pending(d.uid))
+    }
+
     /// A file the page that keeps the files sent (`?host=parent`), with the name it sent, if any.
     /// It opens as File › Open opens it on the desktop: a presentation as itself, an outline
     /// (.txt, .md, .rtf) as a new untitled presentation. The name is the presentation's file only

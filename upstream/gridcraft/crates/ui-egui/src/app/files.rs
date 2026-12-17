@@ -64,6 +64,41 @@ impl SheetApp {
         }
     }
 
+    // nex: patch 003 — API nhúng cho host NexOffice (một SheetApp = một tab = một workbook).
+
+    /// Whether any open workbook has unsaved changes.
+    pub fn is_dirty(&self) -> bool {
+        self.session.documents().iter().any(|d| d.is_dirty())
+    }
+
+    /// The file of the active workbook, `None` for one never saved.
+    pub fn current_path(&self) -> Option<&str> {
+        self.session.active().and_then(|d| d.path.as_deref())
+    }
+
+    /// The active workbook's title as the title bar shows it (empty when none is open).
+    pub fn current_title(&self) -> String {
+        self.session.active().map(|d| d.display_title()).unwrap_or_default()
+    }
+
+    /// Saves the active workbook to its own file (the host's Save). Like File › Save it takes in the
+    /// cell being edited and, when the save would lose something the format can't keep, asks first
+    /// (the question opens in the tab). Returns an error while the workbook is still unsaved, so the
+    /// host does not close the tab: a refused or held save, or an untitled workbook (needs Save As).
+    pub fn save_active(&mut self) -> Result<(), String> {
+        if !self.commit_edit(0, 0, false, false) {
+            return Err("Ô đang chỉnh sửa chưa hợp lệ, chưa thể lưu".to_string());
+        }
+        self.message = None;
+        self.run_or_alert("file.save", json!({}));
+        self.after_engine();
+        if !self.is_dirty() {
+            return Ok(());
+        }
+        let reason = self.message.as_ref().map(|(_, text)| text.clone());
+        Err(reason.unwrap_or_else(|| "Chưa lưu: bảng tính cần xác nhận trong tab, hoặc chưa có tên tệp".to_string()))
+    }
+
     /// The open windows in order, for the Switch Windows lists.
     pub fn open_windows(&self) -> Vec<OpenWindow> {
         let active = self.session.active_window();

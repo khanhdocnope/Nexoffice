@@ -7,8 +7,10 @@ license = "MIT OR Apache-2.0"
 
 [dependencies]
 egui = { workspace = true }
+eframe = { workspace = true }
 nexoffice-host = { path = "../nexoffice-host" }
-pdfcraft-ui-egui = { path = "../../upstream/pdfcraft/crates/ui-egui" }
+pdfcraft-ui-egui = { workspace = true }
+eframe = { workspace = true }
 
 [lints]
 workspace = true

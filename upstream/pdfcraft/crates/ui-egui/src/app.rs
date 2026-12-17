@@ -805,11 +805,7 @@ impl eframe::App for PdfCraftApp {
     /// Last-resort guard (app-agents.md rule 13, #3914): a panic in a frame is reported and the app, with
     /// every open tab, keeps running; see `frame_guard`.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.begin_logic();
-        #[cfg(not(target_arch = "wasm32"))]
-        self.update_logic(ctx);
-        let scope = self.agent_scope();
-        crate::agent_scope::confine(scope.as_ref(), || self.guarded_frame(ctx, |app| app.logic_unguarded(ctx)));
+        self.embedded_logic(ctx);
         self.run_close_path(ctx);
     }
 
@@ -818,14 +814,39 @@ impl eframe::App for PdfCraftApp {
         embed::before_ui(ui.ctx(), frame);
         #[cfg(target_os = "macos")]
         self.metal_fullscreen.apply(ui.ctx(), frame);
-        #[cfg(target_arch = "wasm32")]
-        let _ = frame;
+        self.ui_pass(ui, Some(&*frame));
+    }
+}
+
+impl PdfCraftApp {
+    // nex: patch 003 — API nhúng cho host NexOffice (một PdfCraftApp = một tab của host).
+
+    /// One frame's logic without the root window's close path: the host asks about unsaved changes
+    /// itself ([`Self::is_dirty`], [`Self::save_active`]).
+    pub fn embedded_logic(&mut self, ctx: &egui::Context) {
+        self.begin_logic();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.update_logic(ctx);
+        let scope = self.agent_scope();
+        crate::agent_scope::confine(scope.as_ref(), || self.guarded_frame(ctx, |app| app.logic_unguarded(ctx)));
+    }
+
+    /// One frame's UI inside the host's `Ui`. The host calls the runtime's `before_ui` once per frame
+    /// (it owns the `eframe::Frame`); file panels open with no parent window.
+    pub fn embedded_ui(&mut self, ui: &mut egui::Ui) {
+        self.ui_pass(ui, None);
+    }
+
+    /// The UI pass, with the window the native file panels belong to when there is one.
+    fn ui_pass(&mut self, ui: &mut egui::Ui, frame: Option<&eframe::Frame>) {
         self.begin_ui();
         // The native file panels the host's file service asked for, over this window.
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(panels) = self.file_panels.as_mut() {
-            panels.pump_with(&mut self.dialogs, Some(&*frame));
+            panels.pump_with(&mut self.dialogs, frame);
         }
+        #[cfg(target_arch = "wasm32")]
+        let _ = frame;
         let ctx = ui.ctx().clone();
         let scope = self.agent_scope();
         crate::agent_scope::confine(scope.as_ref(), || self.guarded_frame(&ctx, |app| app.ui_unguarded(ui)));
@@ -836,6 +857,28 @@ impl eframe::App for PdfCraftApp {
         {
             log::info!(target: "pdfcraft::startup", "+{} ms: first UI pass finished", start.elapsed().as_millis());
         }
+    }
+
+    /// Whether any open document has unsaved work (edits, or typing not yet in its document).
+    pub fn is_dirty(&self) -> bool {
+        (0..self.views.len()).any(|i| self.has_unsaved_work(i))
+    }
+
+    /// The file of the active tab's document, `None` for one never saved (or no tab).
+    pub fn current_path(&self) -> Option<std::path::PathBuf> {
+        let view = self.active.and_then(|i| self.views.get(i))?;
+        self.session.get(view.id)?.path.as_ref().map(std::path::PathBuf::from)
+    }
+
+    /// The active tab's name as the tab shows it (empty with no tab).
+    pub fn current_title(&self) -> String {
+        let Some(view) = self.active.and_then(|i| self.views.get(i)) else { return String::new() };
+        self.session.get(view.id).map(|d| d.display_name()).unwrap_or_default()
+    }
+
+    /// A save waits for the user (Save As picker, changed-on-disk question) or a file is opening.
+    pub fn is_busy_saving(&self) -> bool {
+        self.pending_save.is_some()
     }
 }
 

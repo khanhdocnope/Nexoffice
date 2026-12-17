@@ -150,6 +150,11 @@ impl Windows {
         self.native = false;
     }
 
+    /// nex: patch 003 — documents share the one window the host gives (no native window per document).
+    pub(crate) fn set_single_window(&mut self) {
+        self.native = false;
+    }
+
     /// The key of the window whose state is in [`WordApp`]'s fields.
     pub(crate) fn shown(&self) -> u64 {
         self.shown.get()

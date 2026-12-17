@@ -267,6 +267,8 @@ pub struct SlideApp {
     intake: Option<craft::platform::open::FileIntake>,
     at_exit: Option<Box<dyn FnOnce()>>,
     left: bool,
+    /// A host owns the runtime and the close path (patch 003).
+    embedded: bool,
 }
 
 #[cfg(test)]

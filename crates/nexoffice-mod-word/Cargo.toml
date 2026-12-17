@@ -7,8 +7,12 @@ license = "MIT OR Apache-2.0"
 
 [dependencies]
 egui = { workspace = true }
+eframe = { workspace = true }
+craft = { workspace = true, features = ["dialogs"] }
 nexoffice-host = { path = "../nexoffice-host" }
-wordcraft-ui-egui = { path = "../../upstream/wordcraft/crates/ui-egui" }
+wordcraft-doc = { workspace = true }
+wordcraft-engine = { workspace = true }
+wordcraft-ui-egui = { workspace = true }
 
 [lints]
 workspace = true

@@ -88,15 +88,54 @@ pub(crate) fn ui_fonts() -> craft::ui::fonts::UiFonts<'static> {
         .egui_face("Hack", &[craft::ui::fonts::FontRef::proportional()])
 }
 
+/// What an entry point hands the app, with the runtime install left out when a host owns it.
+struct Parts {
+    install: Option<craft::ui::runtime::InstallSpec>,
+    host: craft::host::Host,
+    settings: craft::settings::Location,
+    intake: Option<craft::platform::open::FileIntake>,
+    audio_out: Option<Box<dyn deckcraft_media::AudioOut>>,
+    control: Option<craft::automation::control::ControlChannel>,
+    frame: craft::window::policy::Frame,
+    at_exit: Option<Box<dyn FnOnce()>>,
+}
+
 impl SlideApp {
     /// Installs one window's runtime, fonts, host services and persisted preferences.
     pub fn new(ctx: &egui::Context, platform: Platform) -> Result<Self, AppError> {
+        let Platform { install, host, settings, intake, audio_out, control, frame, at_exit } = platform;
+        Self::build(ctx, Parts { install: Some(install), host, settings, intake, audio_out, control, frame, at_exit })
+    }
+
+    // nex: patch 003 — API nhúng cho host NexOffice (một SlideApp = một tab).
+
+    /// The app inside a host that installed the one runtime on `ctx` already: no runtime or host
+    /// install, no close path in [`Self::logic`] (the host asks about unsaved changes through
+    /// [`Self::is_dirty`] and [`Self::save_active_for_host`]), settings in memory.
+    pub fn new_embedded(ctx: &egui::Context, host: craft::host::Host) -> Result<Self, AppError> {
+        let parts = Parts {
+            install: None,
+            host,
+            settings: craft::settings::Location::Memory,
+            intake: None,
+            audio_out: None,
+            control: None,
+            frame: craft::window::policy::Frame::Native,
+            at_exit: None,
+        };
+        Self::build(ctx, parts)
+    }
+
+    fn build(ctx: &egui::Context, parts: Parts) -> Result<Self, AppError> {
         crate::icons::register();
-        let Platform { mut install, host, settings: location, intake, audio_out, control, frame, at_exit } = platform;
-        install.jobs = Some(host.jobs_shared().clone());
-        let fonts = ui_fonts().ui_language(host.language_code());
-        embed::install(ctx, install, &fonts)?;
-        host.clone().install(ctx);
+        let Parts { install, host, settings: location, intake, audio_out, control, frame, at_exit } = parts;
+        let embedded = install.is_none();
+        if let Some(mut install) = install {
+            install.jobs = Some(host.jobs_shared().clone());
+            let fonts = ui_fonts().ui_language(host.language_code());
+            embed::install(ctx, install, &fonts)?;
+            host.clone().install(ctx);
+        }
 
         let mut options = craft::settings::OpenOptions::<crate::settings::DeckSettings>::new(location);
         #[cfg(not(target_arch = "wasm32"))]
@@ -214,6 +253,7 @@ impl SlideApp {
             intake,
             at_exit,
             left: false,
+            embedded,
         };
         for error in report.section_errors {
             app.notify(format!("{}: {}", error.section, error.message));
@@ -417,6 +457,10 @@ impl SlideApp {
         deckcraft_engine::file_access::unconfined(|| self.autosave_if_due(ctx));
         self.tick_media_clock(ctx);
         // Exit work must finish before the platform quits inside this callback.
+        // Embedded in a host, the host owns the close path.
+        if self.embedded {
+            return;
+        }
         embed::logic(ctx, || {
             let decision = self.close_decision();
             if decision == embed::CloseDecision::Close {

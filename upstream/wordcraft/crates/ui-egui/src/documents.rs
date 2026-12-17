@@ -41,6 +41,44 @@ impl WordApp {
         self.sync_document();
     }
 
+    // nex: patch 003 — API nhúng cho host NexOffice (một WordApp = một tab).
+
+    /// Embedded in a host: every document shows in the one window the host draws, never in native
+    /// windows of its own (the windowless root of the desktop app does not exist there).
+    pub fn embedded(mut self) -> Self {
+        self.windows.set_single_window();
+        self
+    }
+
+    /// Whether any open document has unsaved changes.
+    pub fn is_dirty(&self) -> bool {
+        self.session.documents().iter().any(|d| d.dirty)
+    }
+
+    /// The file of the active document, `None` for one never saved.
+    pub fn current_path(&self) -> Option<std::path::PathBuf> {
+        self.session.documents().into_iter().find(|d| d.active).and_then(|d| d.path)
+    }
+
+    /// The active document's title as the window shows it (empty when none is open).
+    pub fn current_title(&self) -> String {
+        self.session.documents().iter().find(|d| d.active).map(display_title).unwrap_or_default()
+    }
+
+    /// The host's Save: File › Save on the active document. `Ok(true)` once it is written, `Ok(false)`
+    /// while a Save As dialog is open for it (the answer arrives in a later frame), `Err` when it is
+    /// refused (a format that can't keep everything, an invalid draft...).
+    pub fn save_active(&mut self) -> Result<bool, String> {
+        self.run("file.save", json!({}))?;
+        if !self.is_dirty() {
+            Ok(true)
+        } else if self.is_picking_file() {
+            Ok(false)
+        } else {
+            Err("Chưa lưu: định dạng này không giữ hết nội dung, hoặc tài liệu cần xác nhận trong tab".to_string())
+        }
+    }
+
     /// Follow the session's active document. When it isn't the one the window last showed, the
     /// shown document's own state is put aside (or dropped, if it was closed or replaced), the
     /// new one's comes back, and the window's state about the page that was shown starts afresh

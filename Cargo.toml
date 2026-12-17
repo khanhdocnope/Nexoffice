@@ -1,9 +1,13 @@
 [workspace]
 resolver = "3"
 members = [
-    # Host NexOffice (tạo ở P4)
-    # "crates/nexoffice-host",
-    # "apps/nexoffice",
+    # Host NexOffice (P4) + adapter từng module (gắn dần: sheet trước)
+    "crates/nexoffice-host",
+    "crates/nexoffice-mod-sheet",
+    "crates/nexoffice-mod-word",
+    "crates/nexoffice-mod-pdf",
+    "crates/nexoffice-mod-deck",
+    "apps/nexoffice",
     # "apps/nexoffice-cli",
 
     # Các module upstream (được hợp nhất từ P2; bỏ apps/* khi gắn host ở P4)
