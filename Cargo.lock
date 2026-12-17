@@ -6708,11 +6708,15 @@ dependencies = [
 name = "nexoffice-mod-sheet"
 version = "0.1.0"
 dependencies = [
+ "arboard",
+ "craft-print",
  "egui",
  "gridcraft-engine",
  "gridcraft-ui-egui",
+ "image",
  "nexoffice-host",
  "rfd",
+ "serde_json",
 ]
 
 [[package]]
