@@ -93,13 +93,14 @@ impl WordApp {
         let stale = |app: &WordApp| app.windows.shown() != window;
         let mode = self.screen_mode();
         let dropped = self.ribbon_dropped;
-        let key = self.windows.window_key();
+        // nex: patch 003 — distinct shell key and AppShell::embedded when hosted inside a NexOffice tab.
+        let embedded = self.is_embedded();
+        let key = self.shell_window_key();
         let ribbon_out = std::cell::RefCell::new(None);
-        let shell = AppShell::new(key)
+        let shell = if embedded { AppShell::embedded(key) } else { AppShell::new(key).window_title(self.window_title()) }
             .mode_set(ScreenModeSet::Document)
             .screen_mode(Bind::given(mode))
             .dropped(Bind::given(dropped))
-            .window_title(self.window_title())
             .page(self.ui.backstage, crate::backstage::scope(), |_| None, crate::backstage::show)
             .title_bar(WordApp::title_bar_slot_version, chrome::title_bar::show)
             .top(Slot::new("screenBar").screen_bar(), WordApp::screen_bar_slot_version, chrome::screen_bar::show)

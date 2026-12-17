@@ -87,6 +87,8 @@ pub mod wordart_menus;
 pub mod zotero;
 
 use serde::{Deserialize, Serialize};
+// nex: patch 003 — expose serde_json so host adapters can drive WordApp::run without adding a duplicate lock edge.
+pub use serde_json;
 use serde_json::{Value, json};
 use wordcraft_engine::Session;
 
@@ -598,6 +600,8 @@ pub struct WordApp {
     pub(crate) print: print_page::PrintPage,
     /// The target of each open More Colors dialog, by its dialog key.
     pub(crate) more_colors: std::collections::HashMap<String, colors::Target>,
+    // nex: patch 003 — distinct WindowKey id per embedded WordModule tab on a shared egui::Context.
+    pub(crate) embedded_id: Option<u64>,
 }
 
 /// Every `.rs` file under `dir`, subdirectories included, in a fixed order: tests that scan the
