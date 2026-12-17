@@ -549,6 +549,36 @@ pub(super) fn font_definitions_impl(
     fonts
 }
 
+/// Preserves non-GridCraft font families and previously bound `fnt:*` workbook families already loaded in `ctx` // nex: patch 003
+/// so calling `craft_ui::fonts::load` does not clobber sibling tabs (such as WordCraft or other Sheet tabs).
+pub(crate) fn merge_existing_fonts(ctx: &egui::Context, mut fonts: FontDefinitions) -> FontDefinitions {
+    let existing = ctx.fonts(|f| f.definitions().clone());
+    let mut preserved_bound = Vec::new();
+    for (family, chain) in existing.families {
+        if fonts.families.contains_key(&family) {
+            continue;
+        }
+        for key in &chain {
+            if !fonts.font_data.contains_key(key)
+                && let Some(data) = existing.font_data.get(key)
+            {
+                fonts.font_data.insert(key.clone(), Arc::clone(data));
+            }
+        }
+        if let FontFamily::Name(name) = &family
+            && name.starts_with("fnt:")
+            && !chain.is_empty()
+        {
+            preserved_bound.push(name.to_string());
+        }
+        fonts.families.insert(family, chain);
+    }
+    if !preserved_bound.is_empty() {
+        crate::fonts::extend_bound(preserved_bound);
+    }
+    fonts
+}
+
 /// Builds one role family's chain: the loaded system face (or its role fallback), egui's bundled
 /// proportional/monospace base, Hack's symbols, then the script fallbacks. Keys without font data
 /// are dropped, as before.

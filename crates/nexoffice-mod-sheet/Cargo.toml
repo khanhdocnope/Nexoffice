@@ -6,8 +6,12 @@ rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
+arboard = { workspace = true, features = ["image-data"] }
+craft-print = { workspace = true }
 egui = { workspace = true }
+image = { workspace = true }
 rfd = { workspace = true }
+serde_json = { workspace = true }
 nexoffice-host = { path = "../nexoffice-host" }
 gridcraft-engine = { workspace = true }
 gridcraft-ui-egui = { path = "../../upstream/gridcraft/crates/ui-egui", default-features = false }

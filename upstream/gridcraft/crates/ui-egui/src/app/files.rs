@@ -81,22 +81,69 @@ impl SheetApp {
         self.session.active().map(|d| d.display_title()).unwrap_or_default()
     }
 
-    /// Saves the active workbook to its own file (the host's Save). Like File › Save it takes in the
-    /// cell being edited and, when the save would lose something the format can't keep, asks first
-    /// (the question opens in the tab). Returns an error while the workbook is still unsaved, so the
-    /// host does not close the tab: a refused or held save, or an untitled workbook (needs Save As).
-    pub fn save_active(&mut self) -> Result<(), String> {
+    /// Whether an in-tab save confirmation dialog (such as Save Loss) is currently waiting for the user. // nex: patch 003
+    pub fn save_pending(&self) -> bool {
+        self.dialog.as_ref().is_some_and(|d| d.name() == "saveLoss")
+    }
+
+    /// Saves the active workbook to its own file, or runs Save As via `Services::pick_save` when untitled. // nex: patch 003
+    /// Returns `Ok(true)` when saved cleanly, `Ok(false)` when pending (in-tab confirmation or cancelled picker),
+    /// or `Err` on validation/I/O error or missing picker.
+    pub fn save_active(&mut self) -> Result<bool, String> {
         if !self.commit_edit(0, 0, false, false) {
             return Err("Ô đang chỉnh sửa chưa hợp lệ, chưa thể lưu".to_string());
+        }
+        if self.current_path().is_none() {
+            return self.save_as_active();
         }
         self.message = None;
         self.run_or_alert("file.save", json!({}));
         self.after_engine();
-        if !self.is_dirty() {
-            return Ok(());
+        if let Some((_, text)) = &self.message {
+            return Err(text.clone());
         }
-        let reason = self.message.as_ref().map(|(_, text)| text.clone());
-        Err(reason.unwrap_or_else(|| "Chưa lưu: bảng tính cần xác nhận trong tab, hoặc chưa có tên tệp".to_string()))
+        if self.save_pending() {
+            return Ok(false);
+        }
+        if !self.is_dirty() {
+            return Ok(true);
+        }
+        Err("Chưa lưu: bảng tính cần xác nhận trong tab, hoặc định dạng hiện tại không hỗ trợ lưu trực tiếp".to_string())
+    }
+
+    /// Prompts Save As via `Services::pick_save` and saves the active workbook to the chosen path. // nex: patch 003
+    pub fn save_as_active(&mut self) -> Result<bool, String> {
+        if !self.commit_edit(0, 0, false, false) {
+            return Err("Ô đang chỉnh sửa chưa hợp lệ, chưa thể lưu".to_string());
+        }
+        self.message = None;
+        let suggested = self.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into());
+        let Some(pick) = &self.services.pick_save else {
+            if self.services.download.is_some() {
+                if !self.hold_save(SaveRequest::Download) {
+                    self.download_workbook("xlsx");
+                }
+                return Ok(!self.save_pending());
+            }
+            return Err("Không có hộp thoại chọn tệp để lưu thành (Save As)".to_string());
+        };
+        let Some(path) = pick(&suggested) else {
+            return Ok(false);
+        };
+        let path = if std::path::Path::new(&path).extension().is_none() { format!("{path}.xlsx") } else { path };
+        self.run_or_alert("file.save", json!({"path": path}));
+        self.after_engine();
+        if let Some((_, text)) = &self.message {
+            return Err(text.clone());
+        }
+        if self.save_pending() {
+            return Ok(false);
+        }
+        if !self.is_dirty() {
+            Ok(true)
+        } else {
+            Err("Đã xuất tệp, nhưng định dạng này chưa lưu toàn bộ bảng tính (.xlsx)".to_string())
+        }
     }
 
     /// The open windows in order, for the Switch Windows lists.

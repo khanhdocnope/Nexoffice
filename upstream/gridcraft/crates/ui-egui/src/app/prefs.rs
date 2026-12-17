@@ -12,6 +12,11 @@ impl SheetApp {
 
     /// Follows the desktop/system theme preference and records the effective theme.
     pub(super) fn sync_theme_preference(&mut self, ctx: &egui::Context) {
+        // nex: patch 003 — on a shared Context, follow the host's theme instead of overwriting it from an individual tab.
+        if self.shared_context {
+            self.effective_dark = ctx.theme() == egui::Theme::Dark;
+            return;
+        }
         let preference = match (
             self.ui.system_theme,
             ctx.system_theme().or_else(|| self.desktop_dark.map(|d| if d { egui::Theme::Dark } else { egui::Theme::Light })),
