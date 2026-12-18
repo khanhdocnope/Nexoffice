@@ -331,7 +331,7 @@ mod tests {
         let bytes = pdfcraft_engine::Session::new()
             .create_blank(595.0, 842.0, 1)
             .map_err(|e| e.to_string())?;
-        std::fs::write(&pdf_path, bytes).map_err(|e| e.to_string())?;
+        std::fs::write(&pdf_path, bytes.as_slice()).map_err(|e| e.to_string())?;
 
         let ctx = installed_test_ctx();
         let mut module = PdfModule::open(&ctx, &pdf_path)?;

@@ -490,14 +490,17 @@ mod tests {
     #[test]
     fn prefs_roundtrip_and_platform_config_dir() -> Result<(), String> {
         let dir = TempDir::new("nexoffice-sheet-prefs")?;
-        let mut app = SheetModule::new_blank(Services::default()).app;
+        // `SheetModule` implements `Drop`, so `app` cannot be moved out: borrow it from a live module.
+        let mut module = SheetModule::new_blank(Services::default());
+        let app = &mut module.app;
         app.ui.autosave = true;
         app.ui.highlight_active_row = true;
         app.session.prefs.formula_bar = false;
-        prefs::save_prefs_to(&app, &dir.0);
+        prefs::save_prefs_to(app, &dir.0);
 
-        let mut loaded = SheetModule::new_blank(Services::default()).app;
-        prefs::load_prefs_from(&mut loaded, &dir.0);
+        let mut loaded_module = SheetModule::new_blank(Services::default());
+        let loaded = &mut loaded_module.app;
+        prefs::load_prefs_from(loaded, &dir.0);
         assert!(loaded.ui.autosave);
         assert!(loaded.ui.highlight_active_row);
         assert!(!loaded.session.prefs.formula_bar);

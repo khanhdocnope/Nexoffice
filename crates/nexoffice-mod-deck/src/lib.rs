@@ -358,14 +358,13 @@ mod tests {
         session
             .execute("file.new", &serde_json::json!({}))
             .map_err(|e| e.to_string())?;
-        let doc = &session
-            .active()
-            .ok_or_else(|| "missing synthetic presentation".to_string())?
-            .doc;
-        let bytes = deckcraft_engine::save_bytes(doc).map_err(|e| e.to_string())?;
-        let _ = bytes;
-        let pptx_bytes = deckcraft_engine::io::export_pptx_bytes(doc).map_err(|e| e.to_string())?;
-        std::fs::write(&pptx_path, pptx_bytes).map_err(|e| e.to_string())?;
+        // nex: API cũ `save_bytes`/`io::export_pptx_bytes` không tồn tại; xuất PPTX bằng lệnh `file.export`.
+        session
+            .execute(
+                "file.export",
+                &serde_json::json!({"path": pptx_path.to_string_lossy(), "format": "pptx"}),
+            )
+            .map_err(|e| e.to_string())?;
 
         let ctx = installed_test_ctx();
         let mut module = DeckModule::open(&ctx, &pptx_path)?;

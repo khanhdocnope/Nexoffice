@@ -470,11 +470,9 @@ mod tests {
         for other in others {
             other.logic(ctx);
         }
-        ctx.begin_pass(raw);
-        egui::CentralPanel::default().show(ctx, |ui| {
+        let _ = ctx.run_ui(raw, |ui| {
             ui.push_id(tab_id, |ui| active.ui(ui));
         });
-        let _ = ctx.end_pass();
     }
 
     #[test]
