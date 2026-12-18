@@ -8,6 +8,7 @@ pub const MAX_RECENT_FILES: usize = 20;
 const RECENT_FILE_NAME: &str = "recent_files.json";
 const SESSION_FILE_NAME: &str = "session.json";
 const SETTINGS_FILE_NAME: &str = "settings.json";
+const FOLDERS_FILE_NAME: &str = "folders.txt";
 
 /// Lựa chọn ngôn ngữ giao diện toàn cục của NexOffice.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -161,6 +162,37 @@ pub fn load_settings_from(dir: &Path) -> HostSettings {
 pub fn save_settings_to(dir: &Path, settings: &HostSettings) -> Result<(), String> {
     let json = encode_settings_json(settings);
     write_text_atomic(&dir.join(SETTINGS_FILE_NAME), &json)
+}
+
+/// Đọc danh sách thư mục đã ghim từ `folders.txt` (mỗi dòng một đường dẫn).
+pub fn load_folders(dir: &Path) -> Vec<PathBuf> {
+    let path = dir.join(FOLDERS_FILE_NAME);
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim().trim_start_matches('\u{feff}');
+        if trimmed.is_empty() {
+            continue;
+        }
+        let candidate = PathBuf::from(trimmed);
+        if !out.contains(&candidate) {
+            out.push(candidate);
+        }
+    }
+    out
+}
+
+/// Lưu danh sách thư mục đã ghim ra `folders.txt` (mỗi dòng một đường dẫn).
+pub fn save_folders(dir: &Path, folders: &[PathBuf]) -> std::io::Result<()> {
+    let mut text = String::new();
+    for folder in folders {
+        if !folder.as_os_str().is_empty() {
+            let _ = writeln!(text, "{}", folder.to_string_lossy());
+        }
+    }
+    write_text_atomic(&dir.join(FOLDERS_FILE_NAME), &text).map_err(std::io::Error::other)
 }
 
 pub fn encode_recent_json(paths: &[PathBuf]) -> String {

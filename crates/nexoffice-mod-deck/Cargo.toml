@@ -10,7 +10,7 @@ egui = { workspace = true }
 eframe = { workspace = true }
 craft = { workspace = true, features = ["dialogs", "settings"] }
 nexoffice-host = { path = "../nexoffice-host" }
-deckcraft-ui-egui = { path = "../../upstream/deckcraft/deckcraft-main/crates/ui-egui", default-features = false }
+deckcraft-ui-egui = { path = "../../upstream/powerpoint/crates/ui-egui", default-features = false }
 
 [dev-dependencies]
 craft = { workspace = true, features = ["ui", "window"] }

@@ -118,8 +118,8 @@ impl UnifiedMcpServer {
             Some(&config.write_root),
         )?;
         let deck_roots = deckcraft_engine::file_access::AutomationRoots::new(
-            Some(&config.read_root),
-            Some(&config.write_root),
+            std::slice::from_ref(&config.read_root),
+            std::slice::from_ref(&config.write_root),
         )?;
 
         let mut sheet = gridcraft_mcp::Headless::new().with_automation_roots(sheet_roots);
@@ -241,14 +241,14 @@ impl UnifiedMcpServer {
             prefix_tool(&mut def, "deck");
             out.push(def);
         }
-        if let Value::Array(items) = wordcraft_mcp::tool_definitions() {
+        if let Value::Array(items) = wordcraft_mcp::tools::tool_definitions() {
             for mut def in items {
                 prefix_tool(&mut def, "word");
                 out.push(def);
             }
         }
         for def in pdfcraft_automation::tools() {
-            out.push(pdf_tool_json(def));
+            out.push(pdf_tool_json(&def));
         }
         out.push(json!({
             "name": "host.roots",
@@ -286,7 +286,7 @@ impl UnifiedMcpServer {
             return deckcraft_mcp::call_tool(&mut self.deck, inner, args).to_value();
         }
         if let Some(inner) = name.strip_prefix("word.") {
-            return wordcraft_mcp::call_tool(&mut self.word, inner, args).to_value();
+            return wordcraft_mcp::tools::call_tool(&mut self.word, inner, args).to_value();
         }
         if let Some(inner) = name.strip_prefix("pdf.") {
             return match self.pdf.call(inner, args) {

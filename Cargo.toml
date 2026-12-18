@@ -11,19 +11,13 @@ members = [
     "apps/nexoffice-cli",
 
     # Các module upstream (được hợp nhất từ P2; bỏ apps/* khi gắn host ở P4)
-    "upstream/gridcraft/crates/*",
-    "upstream/deckcraft/deckcraft-main/crates/*",
-    "upstream/wordcraft/crates/*",
-    "upstream/pdfcraft/crates/*",
-
-    # Bản tạm "chống cháy": 4 app upstream build riêng thành 4 file .exe (thay bằng host hợp nhất ở P4).
-    "upstream/gridcraft/apps/gridcraft",
-    "upstream/deckcraft/apps/deckcraft",
-    "upstream/wordcraft/apps/wordcraft",
-    "upstream/pdfcraft/apps/pdfcraft",
+    "upstream/excel/crates/*",
+    "upstream/powerpoint/crates/*",
+    "upstream/word/crates/*",
+    "upstream/pdf/crates/*",
 ]
 exclude = [
-    "upstream/pdfcraft/vendor",
+    "upstream/pdf/vendor",
 ]
 
 [workspace.package]
@@ -87,9 +81,9 @@ egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "dab3e0
 winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
 
 # 4. PdfCraft vendored crates (chỉ ảnh hưởng nhánh semver 0.45.0 / 0.0.8, không đè vello 0.2.0)
-lopdf = { path = "upstream/pdfcraft/vendor/lopdf" }
-vello_common = { path = "upstream/pdfcraft/vendor/vello_common" }
-vello_cpu = { path = "upstream/pdfcraft/vendor/vello_cpu" }
+lopdf = { path = "upstream/pdf/vendor/lopdf" }
+vello_common = { path = "upstream/pdf/vendor/vello_common" }
+vello_cpu = { path = "upstream/pdf/vendor/vello_cpu" }
 
 # 5. winprint.rs đã thống nhất sẵn qua craft-libs rev 823197fcff9e (T2.4); không cần [patch] trùng nguồn
 # [patch."https://github.com/storytold/winprint.rs"]
@@ -164,22 +158,22 @@ craft-xls = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff
 craft-xlsx = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
 craft-xml = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
 craft-zip = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-deckcraft-anim = { path = "upstream/deckcraft/deckcraft-main/crates/anim" }
-deckcraft-color = { path = "upstream/deckcraft/deckcraft-main/crates/color" }
-deckcraft-engine = { path = "upstream/deckcraft/deckcraft-main/crates/engine" }
-deckcraft-fonts = { path = "upstream/deckcraft/deckcraft-main/crates/fonts" }
-deckcraft-format = { path = "upstream/deckcraft/deckcraft-main/crates/format" }
-deckcraft-geom = { path = "upstream/deckcraft/deckcraft-main/crates/geom" }
-deckcraft-mcp = { path = "upstream/deckcraft/deckcraft-main/crates/mcp" }
-deckcraft-media = { path = "upstream/deckcraft/deckcraft-main/crates/media" }
-deckcraft-model = { path = "upstream/deckcraft/deckcraft-main/crates/model" }
-deckcraft-pdf = { path = "upstream/deckcraft/deckcraft-main/crates/pdf" }
-deckcraft-ppt = { path = "upstream/deckcraft/deckcraft-main/crates/ppt" }
-deckcraft-pptx = { path = "upstream/deckcraft/deckcraft-main/crates/pptx" }
-deckcraft-render = { path = "upstream/deckcraft/deckcraft-main/crates/render" }
-deckcraft-text = { path = "upstream/deckcraft/deckcraft-main/crates/text" }
-deckcraft-ui-egui = { path = "upstream/deckcraft/deckcraft-main/crates/ui-egui" }
-edit-session = { path = "upstream/pdfcraft/vendor/edit-session", version = "=0.1.0-alpha.2" }
+deckcraft-anim = { path = "upstream/powerpoint/crates/anim" }
+deckcraft-color = { path = "upstream/powerpoint/crates/color" }
+deckcraft-engine = { path = "upstream/powerpoint/crates/engine" }
+deckcraft-fonts = { path = "upstream/powerpoint/crates/fonts" }
+deckcraft-format = { path = "upstream/powerpoint/crates/format" }
+deckcraft-geom = { path = "upstream/powerpoint/crates/geom" }
+deckcraft-mcp = { path = "upstream/powerpoint/crates/mcp" }
+deckcraft-media = { path = "upstream/powerpoint/crates/media" }
+deckcraft-model = { path = "upstream/powerpoint/crates/model" }
+deckcraft-pdf = { path = "upstream/powerpoint/crates/pdf" }
+deckcraft-ppt = { path = "upstream/powerpoint/crates/ppt" }
+deckcraft-pptx = { path = "upstream/powerpoint/crates/pptx" }
+deckcraft-render = { path = "upstream/powerpoint/crates/render" }
+deckcraft-text = { path = "upstream/powerpoint/crates/text" }
+deckcraft-ui-egui = { path = "upstream/powerpoint/crates/ui-egui" }
+edit-session = { path = "upstream/pdf/vendor/edit-session", version = "=0.1.0-alpha.2" }
 eframe = { version = "0.37", default-features = false }
 egui = "0.37"
 egui_extras = { version = "0.37", default-features = false, features = ["svg"] }
@@ -189,21 +183,21 @@ epaint_default_fonts = "0.37"
 fax = "0.2.7"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 getrandom = "0.3"
-gridcraft-calc = { path = "upstream/gridcraft/crates/calc" }
-gridcraft-chart = { path = "upstream/gridcraft/crates/chart" }
-gridcraft-core = { path = "upstream/gridcraft/crates/core" }
-gridcraft-dax = { path = "upstream/gridcraft/crates/dax" }
-gridcraft-engine = { path = "upstream/gridcraft/crates/engine" }
-gridcraft-formula = { path = "upstream/gridcraft/crates/formula" }
-gridcraft-functions = { path = "upstream/gridcraft/crates/functions" }
-gridcraft-math = { path = "upstream/gridcraft/crates/math" }
-gridcraft-mcp = { path = "upstream/gridcraft/crates/mcp" }
-gridcraft-model = { path = "upstream/gridcraft/crates/model" }
-gridcraft-numfmt = { path = "upstream/gridcraft/crates/numfmt" }
-gridcraft-pdf = { path = "upstream/gridcraft/crates/pdf" }
-gridcraft-sandbox = { path = "upstream/gridcraft/crates/sandbox" }
-gridcraft-ui-egui = { path = "upstream/gridcraft/crates/ui-egui" }
-gridcraft-xlsx = { path = "upstream/gridcraft/crates/xlsx" }
+gridcraft-calc = { path = "upstream/excel/crates/calc" }
+gridcraft-chart = { path = "upstream/excel/crates/chart" }
+gridcraft-core = { path = "upstream/excel/crates/core" }
+gridcraft-dax = { path = "upstream/excel/crates/dax" }
+gridcraft-engine = { path = "upstream/excel/crates/engine" }
+gridcraft-formula = { path = "upstream/excel/crates/formula" }
+gridcraft-functions = { path = "upstream/excel/crates/functions" }
+gridcraft-math = { path = "upstream/excel/crates/math" }
+gridcraft-mcp = { path = "upstream/excel/crates/mcp" }
+gridcraft-model = { path = "upstream/excel/crates/model" }
+gridcraft-numfmt = { path = "upstream/excel/crates/numfmt" }
+gridcraft-pdf = { path = "upstream/excel/crates/pdf" }
+gridcraft-sandbox = { path = "upstream/excel/crates/sandbox" }
+gridcraft-ui-egui = { path = "upstream/excel/crates/ui-egui" }
+gridcraft-xlsx = { path = "upstream/excel/crates/xlsx" }
 harfrust = "0.15"
 hayro = "0.7.1"
 hayro-ccitt = "0.3"
@@ -217,41 +211,41 @@ libc = "0.2"
 log = "0.4"
 lopdf = "0.45"
 miniz_oxide = { version = "0.9", features = ["with-alloc"] }
-pdfcraft-a11y = { path = "upstream/pdfcraft/crates/a11y", version = "0.23.1" }
-pdfcraft-annot = { path = "upstream/pdfcraft/crates/annot", version = "0.23.1" }
-pdfcraft-audit = { path = "upstream/pdfcraft/crates/audit", version = "0.23.1" }
-pdfcraft-automation = { path = "upstream/pdfcraft/crates/automation", version = "0.23.1", default-features = false }
-pdfcraft-compare = { path = "upstream/pdfcraft/crates/compare", version = "0.23.1" }
-pdfcraft-content = { path = "upstream/pdfcraft/crates/content", version = "0.23.1" }
-pdfcraft-cos = { path = "upstream/pdfcraft/crates/cos", version = "0.23.1" }
-pdfcraft-create = { path = "upstream/pdfcraft/crates/create", version = "0.23.1" }
-pdfcraft-crypt = { path = "upstream/pdfcraft/crates/crypt", version = "0.23.1" }
-pdfcraft-edit = { path = "upstream/pdfcraft/crates/edit", version = "0.23.1" }
-pdfcraft-engine = { path = "upstream/pdfcraft/crates/engine", version = "0.23.1" }
-pdfcraft-export = { path = "upstream/pdfcraft/crates/export", version = "0.23.1" }
-pdfcraft-filters = { path = "upstream/pdfcraft/crates/filters", version = "0.23.1" }
-pdfcraft-fonts = { path = "upstream/pdfcraft/crates/fonts", version = "0.23.1" }
-pdfcraft-forms = { path = "upstream/pdfcraft/crates/forms", version = "0.23.1" }
-pdfcraft-geom = { path = "upstream/pdfcraft/crates/geom", version = "0.23.1" }
-pdfcraft-js = { path = "upstream/pdfcraft/crates/js", version = "0.23.1" }
-pdfcraft-measure = { path = "upstream/pdfcraft/crates/measure", version = "0.23.1" }
-pdfcraft-model = { path = "upstream/pdfcraft/crates/model", version = "0.23.1" }
-pdfcraft-ocr = { path = "upstream/pdfcraft/crates/ocr", version = "0.23.1" }
-pdfcraft-optimize = { path = "upstream/pdfcraft/crates/optimize", version = "0.23.1" }
-pdfcraft-oracle = { path = "upstream/pdfcraft/crates/oracle", version = "0.23.1" }
-pdfcraft-organize = { path = "upstream/pdfcraft/crates/organize", version = "0.23.1" }
-pdfcraft-platform = { path = "upstream/pdfcraft/crates/platform", version = "0.23.1" }
+pdfcraft-a11y = { path = "upstream/pdf/crates/a11y", version = "0.23.1" }
+pdfcraft-annot = { path = "upstream/pdf/crates/annot", version = "0.23.1" }
+pdfcraft-audit = { path = "upstream/pdf/crates/audit", version = "0.23.1" }
+pdfcraft-automation = { path = "upstream/pdf/crates/automation", version = "0.23.1", default-features = false }
+pdfcraft-compare = { path = "upstream/pdf/crates/compare", version = "0.23.1" }
+pdfcraft-content = { path = "upstream/pdf/crates/content", version = "0.23.1" }
+pdfcraft-cos = { path = "upstream/pdf/crates/cos", version = "0.23.1" }
+pdfcraft-create = { path = "upstream/pdf/crates/create", version = "0.23.1" }
+pdfcraft-crypt = { path = "upstream/pdf/crates/crypt", version = "0.23.1" }
+pdfcraft-edit = { path = "upstream/pdf/crates/edit", version = "0.23.1" }
+pdfcraft-engine = { path = "upstream/pdf/crates/engine", version = "0.23.1" }
+pdfcraft-export = { path = "upstream/pdf/crates/export", version = "0.23.1" }
+pdfcraft-filters = { path = "upstream/pdf/crates/filters", version = "0.23.1" }
+pdfcraft-fonts = { path = "upstream/pdf/crates/fonts", version = "0.23.1" }
+pdfcraft-forms = { path = "upstream/pdf/crates/forms", version = "0.23.1" }
+pdfcraft-geom = { path = "upstream/pdf/crates/geom", version = "0.23.1" }
+pdfcraft-js = { path = "upstream/pdf/crates/js", version = "0.23.1" }
+pdfcraft-measure = { path = "upstream/pdf/crates/measure", version = "0.23.1" }
+pdfcraft-model = { path = "upstream/pdf/crates/model", version = "0.23.1" }
+pdfcraft-ocr = { path = "upstream/pdf/crates/ocr", version = "0.23.1" }
+pdfcraft-optimize = { path = "upstream/pdf/crates/optimize", version = "0.23.1" }
+pdfcraft-oracle = { path = "upstream/pdf/crates/oracle", version = "0.23.1" }
+pdfcraft-organize = { path = "upstream/pdf/crates/organize", version = "0.23.1" }
+pdfcraft-platform = { path = "upstream/pdf/crates/platform", version = "0.23.1" }
 pdfcraft-prc = { package = "craft-prc", git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-pdfcraft-prc-render = { path = "upstream/pdfcraft/crates/prc-render", version = "0.23.1" }
-pdfcraft-preflight = { path = "upstream/pdfcraft/crates/preflight", version = "0.23.1" }
-pdfcraft-print = { path = "upstream/pdfcraft/crates/print", version = "0.23.1" }
-pdfcraft-redact = { path = "upstream/pdfcraft/crates/redact", version = "0.23.1" }
-pdfcraft-render = { path = "upstream/pdfcraft/crates/render", version = "0.23.1" }
-pdfcraft-sign = { path = "upstream/pdfcraft/crates/sign", version = "0.23.1" }
-pdfcraft-testkit = { path = "upstream/pdfcraft/crates/testkit", version = "0.23.1" }
-pdfcraft-ui-egui = { path = "upstream/pdfcraft/crates/ui-egui", version = "0.23.1" }
-pdfcraft-xfa = { path = "upstream/pdfcraft/crates/xfa", version = "0.23.1" }
-pdfcraft-xfdf = { path = "upstream/pdfcraft/crates/xfdf", version = "0.23.1" }
+pdfcraft-prc-render = { path = "upstream/pdf/crates/prc-render", version = "0.23.1" }
+pdfcraft-preflight = { path = "upstream/pdf/crates/preflight", version = "0.23.1" }
+pdfcraft-print = { path = "upstream/pdf/crates/print", version = "0.23.1" }
+pdfcraft-redact = { path = "upstream/pdf/crates/redact", version = "0.23.1" }
+pdfcraft-render = { path = "upstream/pdf/crates/render", version = "0.23.1" }
+pdfcraft-sign = { path = "upstream/pdf/crates/sign", version = "0.23.1" }
+pdfcraft-testkit = { path = "upstream/pdf/crates/testkit", version = "0.23.1" }
+pdfcraft-ui-egui = { path = "upstream/pdf/crates/ui-egui", version = "0.23.1" }
+pdfcraft-xfa = { path = "upstream/pdf/crates/xfa", version = "0.23.1" }
+pdfcraft-xfdf = { path = "upstream/pdf/crates/xfdf", version = "0.23.1" }
 proptest = "1"
 quick-xml = "0.42"
 ratex-font = "=0.1.14"
@@ -278,22 +272,22 @@ vello_common = { version = "0.2", default-features = false }
 vello_cpu = "0.2"
 web-time = "1.1.0"
 weezl = "0.2"
-wordcraft-control-key = { path = "upstream/wordcraft/crates/control-key" }
-wordcraft-doc = { path = "upstream/wordcraft/crates/doc" }
-wordcraft-docbin = { path = "upstream/wordcraft/crates/docbin" }
-wordcraft-docx = { path = "upstream/wordcraft/crates/docx" }
-wordcraft-engine = { path = "upstream/wordcraft/crates/engine" }
-wordcraft-fonts = { path = "upstream/wordcraft/crates/fonts" }
-wordcraft-formats = { path = "upstream/wordcraft/crates/formats" }
-wordcraft-geom = { path = "upstream/wordcraft/crates/geom" }
-wordcraft-layout = { path = "upstream/wordcraft/crates/layout" }
-wordcraft-mcp = { path = "upstream/wordcraft/crates/mcp" }
-wordcraft-pdf = { path = "upstream/wordcraft/crates/pdf" }
+wordcraft-control-key = { path = "upstream/word/crates/control-key" }
+wordcraft-doc = { path = "upstream/word/crates/doc" }
+wordcraft-docbin = { path = "upstream/word/crates/docbin" }
+wordcraft-docx = { path = "upstream/word/crates/docx" }
+wordcraft-engine = { path = "upstream/word/crates/engine" }
+wordcraft-fonts = { path = "upstream/word/crates/fonts" }
+wordcraft-formats = { path = "upstream/word/crates/formats" }
+wordcraft-geom = { path = "upstream/word/crates/geom" }
+wordcraft-layout = { path = "upstream/word/crates/layout" }
+wordcraft-mcp = { path = "upstream/word/crates/mcp" }
+wordcraft-pdf = { path = "upstream/word/crates/pdf" }
 wordcraft-proof = { package = "craft-proof", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-wordcraft-render = { path = "upstream/wordcraft/crates/render" }
-wordcraft-ui-egui = { path = "upstream/wordcraft/crates/ui-egui" }
-wordcraft-validate = { path = "upstream/wordcraft/crates/validate" }
-wordcraft-zotero = { path = "upstream/wordcraft/crates/zotero" }
+wordcraft-render = { path = "upstream/word/crates/render" }
+wordcraft-ui-egui = { path = "upstream/word/crates/ui-egui" }
+wordcraft-validate = { path = "upstream/word/crates/validate" }
+wordcraft-zotero = { path = "upstream/word/crates/zotero" }
 wuff = "0.2.9"
 zeroize = "1"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }

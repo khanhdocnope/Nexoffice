@@ -99,6 +99,14 @@ impl NexOfficeApp {
             dialog.pick_file()
         }));
 
+        host.set_folder_picker_with_frame(Box::new(|frame| {
+            let mut dialog = rfd::FileDialog::new();
+            if let Some(parent) = frame {
+                dialog = dialog.set_parent(parent);
+            }
+            dialog.pick_folder()
+        }));
+
         host.set_ocr_installer(Box::new(|action, frame| {
             let Some(target_dir) = ocr_models::default_models_dir() else {
                 return Err("Không xác định được thư mục lưu mô hình OCR.".to_string());

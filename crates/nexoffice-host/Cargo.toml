@@ -10,5 +10,8 @@ egui = { workspace = true }
 eframe = { workspace = true }
 sys-locale = { workspace = true }
 
+[dev-dependencies]
+eframe = { workspace = true, features = ["glow", "x11", "default_fonts"] }
+
 [lints]
 workspace = true

@@ -1,4 +1,6 @@
-# Patch 004 — `adapt`: Bản tạm 4 app .exe riêng (chống cháy, trước khi có host hợp nhất ở P4)
+# Patch 004 — `adapt`: Bản tạm 4 app .exe riêng (ĐÃ GỠ BỎ — NexOffice đã thay thế)
+
+> **Trạng thái:** Đã xóa 4 app tạm `upstream/*/apps/*`, 4 workspace member tương ứng trong `Cargo.toml` và job `build-apps` trong `.github/workflows/ci.yml` (xem tiếp `patches/006-cleanup-and-rename-upstream.md`).
 
 - **Loại**: `adapt`
 - **Phạm vi**:

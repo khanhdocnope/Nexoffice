@@ -53,7 +53,7 @@ pub fn default_data_dir() -> Option<PathBuf> {
             .filter(|v| !v.is_empty())
             .map(|base| PathBuf::from(base).join("NexOffice").join("deck"))
     }
-    #[cfg(not(target_arch = "windows"))]
+    #[cfg(not(target_os = "windows"))]
     {
         std::env::var_os("XDG_DATA_HOME")
             .filter(|v| !v.is_empty())

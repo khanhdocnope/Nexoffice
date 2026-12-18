@@ -11,8 +11,8 @@ eframe = { workspace = true }
 craft = { workspace = true, features = ["dialogs", "platform", "print", "settings", "window"] }
 nexoffice-host = { path = "../nexoffice-host" }
 wordcraft-doc = { workspace = true }
-wordcraft-engine = { path = "../../upstream/wordcraft/crates/engine", default-features = false }
-wordcraft-ui-egui = { path = "../../upstream/wordcraft/crates/ui-egui", default-features = false }
+wordcraft-engine = { path = "../../upstream/word/crates/engine", default-features = false }
+wordcraft-ui-egui = { path = "../../upstream/word/crates/ui-egui", default-features = false }
 
 [lints]
 workspace = true
