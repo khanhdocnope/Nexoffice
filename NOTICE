@@ -1,0 +1,46 @@
+NexOffice
+Copyright (c) 2026 khanhdocnope / NexOffice Contributors.
+Licensed under either of:
+
+  - Apache License, Version 2.0 (LICENSE-APACHE or http://www.apache.org/licenses/LICENSE-2.0)
+  - MIT License (LICENSE-MIT or http://opensource.org/licenses/MIT)
+
+at your option.
+
+================================================================================
+Upstream & Third-Party Notices
+================================================================================
+
+NexOffice unifies four clean-room, open-source Rust document engines and UI
+frontends inside a single desktop host (`nexoffice-host`). Each upstream module
+retains its original copyright, license, and attribution files:
+
+1. Word module (`upstream/word/`)
+   - Derived from WordCraft (Copyright (c) 2026 ArtCraft Team and the WordCraft contributors)
+   - License: MIT OR Apache-2.0
+   - Notices & attributions: `upstream/word/NOTICE`, `upstream/word/ATTRIBUTION.md`
+
+2. Excel module (`upstream/excel/`)
+   - Derived from GridCraft (Copyright (c) 2026 ArtCraft Team and the GridCraft contributors)
+   - License: MIT OR Apache-2.0
+   - Notices & attributions: `upstream/excel/NOTICE`, `upstream/excel/ATTRIBUTION.md`
+
+3. PowerPoint module (`upstream/powerpoint/`)
+   - Derived from DeckCraft (Copyright (c) 2026 ArtCraft Team and the DeckCraft contributors)
+   - License: MIT OR Apache-2.0
+   - Notices & attributions: `upstream/powerpoint/NOTICE`, `upstream/powerpoint/ATTRIBUTION.md`, `upstream/powerpoint/licenses/`
+
+4. PDF module (`upstream/pdf/`)
+   - Derived from PdfCraft (Copyright (c) 2026 ArtCraft Team and the PdfCraft contributors)
+   - License: MIT OR Apache-2.0
+   - Notices & attributions: `upstream/pdf/NOTICE`, `upstream/pdf/ATTRIBUTION.md`, `upstream/pdf/ATTRIBUTION.toml`, `upstream/pdf/LICENSES.toml`, `upstream/pdf/licenses/`
+
+5. UI Framework & Windowing (`craft-libs`, `egui`, `winit`)
+   - Pinned git dependencies from https://github.com/storytold/craft-libs,
+     https://github.com/storytold/egui, and https://github.com/storytold/winit
+     under their respective MIT / Apache-2.0 licenses.
+
+6. Bundled Host Font (`crates/nexoffice-host/assets/fonts/Inter-Regular.ttf`)
+   - Inter Font Family — Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+   - Licensed under the SIL Open Font License, Version 1.1
+   - Full license text: `crates/nexoffice-host/assets/fonts/OFL-Inter.txt`

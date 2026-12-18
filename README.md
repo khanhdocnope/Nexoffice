@@ -1,0 +1,112 @@
+<div align="center">
+
+<img src="assets/app-icon/hicolor/256x256/apps/nexoffice.png" alt="NexOffice Logo" width="112" />
+
+# NexOffice
+
+**A unified, offline-first Rust office suite — Word, Excel, PowerPoint, and PDF in a single Windows window.**
+
+[![Rust](https://img.shields.io/badge/Rust-1.95%20(Edition%202024)-orange?logo=rust)](https://www.rust-lang.org/)
+[![License](https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-blue)](LICENSE-MIT)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?logo=windows)](https://github.com/khanhdocnope/Nexoffice/releases)
+[![Release](https://img.shields.io/badge/Release-v0.1-0F766E)](https://github.com/khanhdocnope/Nexoffice/releases/tag/v0.1)
+
+**English** | [Tiếng Việt](README.vi.md)
+
+</div>
+
+---
+
+## Overview
+
+**NexOffice** (`NexOffice.exe`) combines four clean-room Rust document engines and UI frontends into a single native desktop process using `egui` / `eframe`, unified by a custom multi-tab host shell (`nexoffice-host`) and a two-column **Home Hub**.
+
+| Module | Document Types | Supported Formats | Workspace Path | Adapter Crate |
+| :--- | :--- | :--- | :--- | :--- |
+| **Word** | Documents | `.docx`, `.doc`, `.rtf`, `.md`, `.odt` | [`upstream/word`](upstream/word) | [`nexoffice-mod-word`](crates/nexoffice-mod-word) |
+| **Excel** | Spreadsheets | `.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv` | [`upstream/excel`](upstream/excel) | [`nexoffice-mod-sheet`](crates/nexoffice-mod-sheet) |
+| **PowerPoint** | Presentations | `.pptx`, `.ppt`, `.odp` | [`upstream/powerpoint`](upstream/powerpoint) | [`nexoffice-mod-deck`](crates/nexoffice-mod-deck) |
+| **PDF** | PDF View & Edit | `.pdf` | [`upstream/pdf`](upstream/pdf) | [`nexoffice-mod-pdf`](crates/nexoffice-mod-pdf) |
+
+---
+
+## Preview
+
+### Home Hub
+Two-column workspace launcher with pinned folders, recent files, 4 quick-create document cards, real-time search, format filter pills, and Grid / List preview modes.
+
+![NexOffice Home Hub](docs/images/home-hub.png)
+
+### Unified Tab Strip (Light & Dark)
+Color-coded document pills (Word blue, Excel green, PowerPoint orange, PDF red), standalone `[×]` close buttons, `+` quick-create menu, and Settings gear.
+
+![NexOffice Tab Bar Dark](docs/images/tab-bar-dark.png)
+![NexOffice Tab Bar Light](docs/images/tab-bar.png)
+
+---
+
+## Key Features
+
+- **Unified Single-Window Tab Shell:** Open Word, Excel, PowerPoint, and PDF files side by side with isolated `egui::Id` scopes, unsaved-change prompts on close/quit, and session persistence (`session.json`, `recent_files.json`, `folders.txt`).
+- **Single-Instance IPC (Windows):** Launching a second file from Explorer or CLI hands the path over to the existing `NexOffice.exe` window via Named Pipe and brings it to focus.
+- **Bilingual UI & Vietnamese Typography:** Instant **Auto / VI / EN** switching in Settings, paired with a bundled **Inter** (`OFL-1.1`) fallback font and full IME / Telex input forwarding.
+- **Offline-First & Clean-Room:** Zero telemetry, auto-updaters, or background network calls. Optional PDF OCR models are installed strictly on user action (from a local directory or explicit online download).
+- **MCP / Automation CLI (`nexoffice-cli`):** Unified JSON-RPC / MCP tool host exposing `word.*`, `sheet.*`, `deck.*`, `pdf.*`, and `host.*` commands within configured read/write roots.
+
+---
+
+## Workspace Architecture
+
+```text
+nexoffice/
+├── apps/
+│   ├── nexoffice/           # Unified Windows desktop binary (eframe + wgpu/glow fallback)
+│   └── nexoffice-cli/       # Unified MCP / JSON-RPC automation server
+├── crates/
+│   ├── nexoffice-host/      # Host shell, Home Hub, color-coded tab strip, session & settings
+│   ├── nexoffice-mod-word/  # Word module adapter
+│   ├── nexoffice-mod-sheet/ # Excel module adapter
+│   ├── nexoffice-mod-deck/  # PowerPoint module adapter
+│   └── nexoffice-mod-pdf/   # PDF module adapter + explicit OCR model installer
+├── upstream/
+│   ├── word/                # Word engine & UI crates
+│   ├── excel/               # Spreadsheet engine & UI crates
+│   ├── powerpoint/          # Presentation engine & UI crates
+│   └── pdf/                 # PDF engine, OCR & UI crates
+├── patches/                 # Documented NexOffice adaptations (001–006)
+└── assets/app-icon/         # NexOffice PNG icon set & multi-size Windows .ico
+```
+
+---
+
+## Getting Started
+
+### Download Prebuilt Binary
+Download the latest Windows x64 build from [GitHub Releases](https://github.com/khanhdocnope/Nexoffice/releases).
+
+### Build from Source (Windows MSVC)
+
+**Prerequisites:** Rust `1.95` (configured via [`rust-toolchain.toml`](rust-toolchain.toml)) and Visual Studio Build Tools (MSVC).
+
+```powershell
+# Run the unified desktop app
+cargo run -p nexoffice --locked
+
+# Build release executable
+cargo build --release --locked -p nexoffice
+# Output: target\release\nexoffice.exe
+
+# Run lightweight host unit tests
+cargo test -p nexoffice-host --lib --locked
+
+# Launch lightweight UI shell preview (no heavy engine compilation)
+cargo run -p nexoffice-host --example outer_ui_preview --locked
+```
+
+---
+
+## License & Attributions
+
+NexOffice is dual-licensed under the **MIT License** ([`LICENSE-MIT`](LICENSE-MIT)) or the **Apache License, Version 2.0** ([`LICENSE-APACHE`](LICENSE-APACHE)), at your option.
+
+Upstream module notices, third-party dependencies, and bundled font licenses (including **Inter** under SIL OFL 1.1) are documented in [`NOTICE`](NOTICE) and each upstream module's `NOTICE` / `ATTRIBUTION.*` files.
