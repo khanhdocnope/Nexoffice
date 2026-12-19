@@ -3,8 +3,12 @@ name: NexOffice CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   deps-guard:
@@ -61,10 +65,10 @@ jobs:
       - name: Run NexOffice tests
         run: cargo test -p nexoffice-host -p nexoffice-mod-sheet -p nexoffice-mod-word -p nexoffice-mod-deck -p nexoffice-mod-pdf -p nexoffice-cli --locked
 
+  # Build chạy SONG SONG với `windows-check` (không `needs`, không chạy test) để có bản app sớm.
   build-nexoffice:
-    name: Build nexoffice.exe
+    name: Build nexoffice.exe (song song, khong test)
     runs-on: windows-latest
-    needs: windows-check
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -80,9 +84,54 @@ jobs:
           CARGO_PROFILE_RELEASE_LTO: "off"
           CARGO_PROFILE_RELEASE_DEBUG: 0
           CARGO_INCREMENTAL: 0
-        run: cargo build --release --locked -p nexoffice
+        run: cargo build --release --locked -p nexoffice -p nexoffice-cli
       - uses: actions/upload-artifact@v4
         with:
           name: nexoffice-windows-x64
-          path: target/release/nexoffice.exe
+          path: |
+            target/release/nexoffice.exe
+            target/release/nexoffice-cli.exe
           if-no-files-found: error
+
+  # Đăng bản build lên GitHub Releases (chỉ phụ thuộc job build, không chờ test):
+  #   - push tag `v*`      -> release chính thức theo tag
+  #   - push lên `main`    -> prerelease `nightly` (được dời tới commit mới nhất)
+  #   - pull request       -> không đăng
+  release:
+    name: Publish to Releases
+    runs-on: ubuntu-latest
+    needs: build-nexoffice
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexoffice-windows-x64
+          path: dist
+      - name: Package
+        run: |
+          cd dist
+          zip -9 NexOffice-windows-x64.zip nexoffice.exe nexoffice-cli.exe
+          sha256sum NexOffice-windows-x64.zip nexoffice.exe nexoffice-cli.exe > SHA256SUMS.txt
+          ls -la
+      - name: Publish tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "NexOffice $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/NexOffice-windows-x64.zip dist/nexoffice.exe dist/SHA256SUMS.txt --clobber
+      - name: Publish nightly prerelease
+        if: github.ref == 'refs/heads/main'
+        run: |
+          gh release delete nightly --cleanup-tag --yes || true
+          gh release create nightly --prerelease --target "$GITHUB_SHA" \
+            --title "NexOffice nightly (${GITHUB_SHA::7})" \
+            --notes "Ban build tu dong tu commit $GITHUB_SHA tren main (khong chay test). Khong phai ban on dinh." \
+            dist/NexOffice-windows-x64.zip dist/nexoffice.exe dist/SHA256SUMS.txt
