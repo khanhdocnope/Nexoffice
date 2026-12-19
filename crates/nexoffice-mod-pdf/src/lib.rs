@@ -119,6 +119,10 @@ impl PdfModule {
         config: &PdfConfig,
     ) -> Result<Self, String> {
         let path_str = path.to_str().ok_or("Đường dẫn tệp không phải UTF-8")?;
+        // PdfCraft mở tệp ở luồng nền nên không báo lỗi ngay; tệp không tồn tại thì báo rõ ràng trước.
+        if !path.is_file() {
+            return Err(format!("Không tìm thấy tệp: {}", path.display()));
+        }
         let mut app = build_embedded_app(ctx, config);
         match app.open_path(path_str) {
             OpenOutcome::Failed(reason) => return Err(reason),
@@ -297,8 +301,9 @@ mod tests {
         assert!(module.app().embedded);
         assert!(module.file_path().is_none());
         assert!(!module.title().is_empty());
-        assert!(!module.is_dirty());
-        assert_eq!(module.request_close(), CloseDecision::Allow);
+        // PdfCraft coi tệp mới tạo chưa từng lưu là "chưa lưu": đóng tab phải hỏi trước.
+        assert!(module.is_dirty());
+        assert_eq!(module.request_close(), CloseDecision::HoldForPrompt);
 
         // Untitled PDF Save asks where to write (`Pending` via `is_busy_saving()`).
         assert!(matches!(module.save(&ctx), SaveOutcome::Pending));
