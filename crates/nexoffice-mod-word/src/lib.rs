@@ -159,6 +159,30 @@ impl WordModule {
         path: &Path,
         config: WordConfig,
     ) -> Result<Self, String> {
+        let ext = path
+            .extension()
+            .and_then(std::ffi::OsStr::to_str)
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
+        if !matches!(
+            ext.as_str(),
+            "docx"
+                | "doc"
+                | "dotx"
+                | "dotm"
+                | "dot"
+                | "rtf"
+                | "md"
+                | "odt"
+                | "txt"
+                | "html"
+                | "htm"
+        ) {
+            return Err(format!(
+                "Định dạng tệp không được hỗ trợ: {}",
+                path.display()
+            ));
+        }
         let mut module = Self::build_module(ctx, config, false);
         let path_text = path
             .to_str()
@@ -470,9 +494,10 @@ mod tests {
         for other in others {
             other.logic(ctx);
         }
-        let _ = ctx.run_ui(raw, |ui| {
+        let mut out = ctx.run_ui(raw, |ui| {
             ui.push_id(tab_id, |ui| active.ui(ui));
         });
+        out.textures_delta.clear();
     }
 
     #[test]

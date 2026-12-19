@@ -523,6 +523,9 @@ mod tests {
         let ctx = egui::Context::default();
         gridcraft_ui_egui::framework::install_headless(&ctx);
         gridcraft_ui_egui::SheetApp::setup_context(&ctx, false);
+        // egui 0.37 initializes fonts on the first pass before `ctx.fonts(...)` can be read.
+        let mut init_out = ctx.run_ui(egui::RawInput::default(), |_ui| {});
+        init_out.textures_delta.clear();
 
         // Simulate a sibling module (e.g. WordCraft) registering a custom `semibold` family.
         let mut defs = ctx.fonts(|f| f.definitions().clone());

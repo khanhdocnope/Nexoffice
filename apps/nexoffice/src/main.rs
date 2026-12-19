@@ -6,6 +6,7 @@
 
 mod graphics;
 mod single_instance;
+mod windows_assoc;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -139,6 +140,22 @@ impl NexOfficeApp {
                     ))
                 }
             }
+        }));
+
+        host.set_shell_integration(Box::new(windows_assoc::WindowsShellIntegration));
+        host.set_thumbnail_provider(std::sync::Arc::new(|path| {
+            let ext = path
+                .extension()
+                .and_then(std::ffi::OsStr::to_str)
+                .unwrap_or("");
+            if !ext.eq_ignore_ascii_case("pdf") {
+                return None;
+            }
+            let (w, h, rgba) = nexoffice_mod_pdf::render_pdf_thumbnail(path, 220)?;
+            Some(egui::ColorImage::from_rgba_premultiplied(
+                [w as usize, h as usize],
+                &rgba,
+            ))
         }));
 
         if let Some(ref server) = ipc_server {

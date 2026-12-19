@@ -109,12 +109,31 @@ jobs:
           CARGO_PROFILE_RELEASE_DEBUG: 0
           CARGO_INCREMENTAL: 0
         run: cargo build --release --locked -p nexoffice -p nexoffice-cli
+      - name: Build NSIS installer
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
+            if (-not (Test-Path $nsis)) {
+              choco install nsis -y --no-progress
+            }
+            $makensis = if (Get-Command makensis -ErrorAction SilentlyContinue) { "makensis" } else { $nsis }
+          } else {
+            $makensis = "makensis"
+          }
+          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $Matches[1] } else { "0.1.0-nightly" }
+          $stage = (Resolve-Path "target/release").Path
+          $out = Join-Path $stage "NexOffice-Setup-windows-x64.exe"
+          & $makensis "/DVERSION=$ver" "/DSTAGE_DIR=$stage" "/DOUT_FILE=$out" "packaging/windows/nexoffice.nsi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item $out | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
         with:
           name: nexoffice-windows-x64
           path: |
             target/release/nexoffice.exe
             target/release/nexoffice-cli.exe
+            target/release/NexOffice-Setup-windows-x64.exe
           if-no-files-found: error
 
   # Đăng bản build lên GitHub Releases (chỉ phụ thuộc job build, không chờ test):
@@ -143,14 +162,14 @@ jobs:
         run: |
           cd dist
           zip -9 NexOffice-windows-x64.zip nexoffice.exe nexoffice-cli.exe
-          sha256sum NexOffice-windows-x64.zip nexoffice.exe nexoffice-cli.exe > SHA256SUMS.txt
+          sha256sum NexOffice-Setup-windows-x64.exe NexOffice-windows-x64.zip nexoffice.exe nexoffice-cli.exe > SHA256SUMS.txt
           ls -la
       - name: Publish tagged release
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --title "NexOffice $GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" dist/NexOffice-windows-x64.zip dist/nexoffice.exe dist/SHA256SUMS.txt --clobber
+          gh release upload "$GITHUB_REF_NAME" dist/NexOffice-Setup-windows-x64.exe dist/NexOffice-windows-x64.zip dist/nexoffice.exe dist/SHA256SUMS.txt --clobber
       - name: Publish nightly prerelease
         if: github.ref == 'refs/heads/main'
         run: |
@@ -158,4 +177,4 @@ jobs:
           gh release create nightly --prerelease --target "$GITHUB_SHA" \
             --title "NexOffice nightly (${GITHUB_SHA::7})" \
             --notes "Ban build tu dong tu commit $GITHUB_SHA tren main (khong chay test). Khong phai ban on dinh." \
-            dist/NexOffice-windows-x64.zip dist/nexoffice.exe dist/SHA256SUMS.txt
+            dist/NexOffice-Setup-windows-x64.exe dist/NexOffice-windows-x64.zip dist/nexoffice.exe dist/SHA256SUMS.txt

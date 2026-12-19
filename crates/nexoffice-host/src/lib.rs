@@ -8,7 +8,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 
-pub use persistence::{HostLanguage, HostSettings, SessionSnapshot, default_data_dir};
+pub use home_view::ThumbnailProviderFn;
+pub use persistence::{
+    HomeStart, HomeViewPref, HostLanguage, HostSettings, HostTheme, HostUiFont, HostUiScale,
+    SessionSnapshot, default_data_dir,
+};
+pub use settings_modal::ShellIntegration;
 
 /// Re-export `eframe::Frame` so module adapters (e.g. Sheet) can name the parent frame type
 /// without adding `eframe` to their own `Cargo.toml` / `Cargo.lock`.
@@ -81,29 +86,10 @@ impl ModuleKind {
     }
 }
 
+mod fonts;
 mod home_view;
+mod settings_modal;
 mod tab_strip;
-
-/// Font dự phòng có đủ dấu tiếng Việt (Inter, OFL — xem `assets/fonts/OFL-Inter.txt`) cho chữ của host,
-/// vì font mặc định của egui thiếu nhiều chữ như ạ, ể, ợ, ữ. `add_font` bỏ qua nếu đã có.
-fn ensure_fallback_font(ctx: &egui::Context) {
-    use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
-    static INTER: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
-    ctx.add_font(FontInsert {
-        name: "nexoffice-inter".to_owned(),
-        data: egui::FontData::from_static(INTER),
-        families: vec![
-            InsertFontFamily {
-                family: egui::FontFamily::Proportional,
-                priority: FontPriority::Lowest,
-            },
-            InsertFontFamily {
-                family: egui::FontFamily::Monospace,
-                priority: FontPriority::Lowest,
-            },
-        ],
-    });
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TabId(pub u64);
@@ -263,8 +249,14 @@ pub struct NexHostState {
     suppress_session_save: bool,
     /// Tiêu đề cửa sổ đã gửi lần cuối để tránh gửi `ViewportCommand::Title` lặp mỗi khung hình.
     last_window_title: Option<String>,
-    /// Ngôn ngữ giao diện toàn cục của NexOffice (`auto` | `en` | `vi`).
-    language: HostLanguage,
+    /// Cấu hình toàn cục của NexOffice (`settings.json`).
+    settings: HostSettings,
+    /// Theo dõi theme đã áp lần gần nhất để tránh gửi lặp mỗi khung hình.
+    applied_theme: Option<HostTheme>,
+    /// Trạng thái cửa sổ Cài đặt chi tiết dạng nổi.
+    settings_modal: settings_modal::SettingsModalState,
+    /// Tích hợp menu Open with của Windows (tùy chọn, do tầng app cung cấp).
+    shell_integration: Option<Box<dyn ShellIntegration>>,
     /// Callback cài đặt mô hình OCR (PDF) khi người dùng bấm đồng ý.
     ocr_installer: Option<OcrInstallerFn>,
     ocr_modal_open: bool,
@@ -295,7 +287,10 @@ impl Default for NexHostState {
             recent_files: Vec::new(),
             suppress_session_save: false,
             last_window_title: None,
-            language: HostLanguage::Auto,
+            settings: HostSettings::default(),
+            applied_theme: None,
+            settings_modal: settings_modal::SettingsModalState::default(),
+            shell_integration: None,
             ocr_installer: None,
             ocr_modal_open: false,
         }
@@ -304,7 +299,7 @@ impl Default for NexHostState {
 
 impl NexHostState {
     pub fn open_tab(&mut self, mut module: Box<dyn NexDocumentModule>) -> TabId {
-        module.set_language(self.language.as_pref());
+        module.set_language(self.settings.language.as_pref());
         if let Some(path) = module.file_path() {
             persistence::record_recent_path(&mut self.recent_files, path);
         }
@@ -367,37 +362,98 @@ impl NexHostState {
         self.notice = None;
     }
 
+    pub fn set_shell_integration(&mut self, integration: Box<dyn ShellIntegration>) {
+        self.settings_modal.open_with_registered = Some(integration.is_open_with_registered());
+        self.shell_integration = Some(integration);
+    }
+
+    pub fn set_thumbnail_provider(&mut self, provider: ThumbnailProviderFn) {
+        self.home.set_thumbnail_provider(provider);
+    }
+
+    pub fn open_settings_modal(&mut self) {
+        self.settings_modal.open = true;
+        if let Some(shell) = self.shell_integration.as_ref() {
+            self.settings_modal.open_with_registered = Some(shell.is_open_with_registered());
+        }
+    }
+
+    pub fn settings(&self) -> &HostSettings {
+        &self.settings
+    }
+
     /// Bật/đổi thư mục lưu trữ JSON (`recent_files.json`, `session.json`, `settings.json`, `folders.txt`) và nạp cấu hình.
     pub fn set_data_dir(&mut self, dir: Option<PathBuf>) {
         self.data_dir = dir;
         if let Some(ref dir) = self.data_dir {
             self.recent_files = persistence::load_recent_from(dir);
-            self.language = persistence::load_settings_from(dir).language;
-            self.home.set_folders(persistence::load_folders(dir));
+            self.settings = persistence::load_settings_from(dir);
+            self.applied_theme = None;
+            self.home
+                .set_folders(persistence::load_folders(dir), self.settings.home_start);
+            self.home
+                .apply_preferences(self.settings.home_start, self.settings.home_view);
         }
     }
 
     /// Lựa chọn ngôn ngữ hiện tại của host (`Auto`, `En`, `Vi`).
     pub fn language(&self) -> HostLanguage {
-        self.language
+        self.settings.language
     }
 
     /// Mã ngôn ngữ đang áp dụng (`"vi"` hoặc `"en"`).
     pub fn effective_language(&self) -> &'static str {
-        self.language.effective()
+        self.settings.language.effective()
+    }
+
+    /// Cập nhật toàn bộ `HostSettings`, áp dụng ngay lập tức và lưu xuống `settings.json`.
+    pub fn apply_settings(&mut self, ctx: &egui::Context, next: HostSettings) {
+        let lang_changed = next.language != self.settings.language;
+        let home_pref_changed = next.home_start != self.settings.home_start
+            || next.home_view != self.settings.home_view;
+        self.settings = next;
+        if lang_changed {
+            let pref = self.settings.language.as_pref();
+            for tab in &mut self.tabs {
+                tab.module.set_language(pref);
+            }
+        }
+        if home_pref_changed {
+            self.home
+                .apply_preferences(self.settings.home_start, self.settings.home_view);
+        }
+        self.sync_theme(ctx);
+        if let Some(ref dir) = self.data_dir {
+            let _ = persistence::save_settings_to(dir, &self.settings);
+        }
+        ctx.request_repaint();
     }
 
     /// Đổi ngôn ngữ giao diện cho cả host lẫn mọi tab đang mở và lưu lại cấu hình.
     pub fn set_language(&mut self, ctx: &egui::Context, choice: HostLanguage) {
-        self.language = choice;
-        let pref = choice.as_pref();
-        for tab in &mut self.tabs {
-            tab.module.set_language(pref);
+        let mut next = self.settings.clone();
+        next.language = choice;
+        self.apply_settings(ctx, next);
+    }
+
+    fn sync_theme(&mut self, ctx: &egui::Context) {
+        if self.applied_theme == Some(self.settings.theme) {
+            return;
         }
-        if let Some(ref dir) = self.data_dir {
-            let _ = persistence::save_settings_to(dir, &HostSettings { language: choice });
+        match self.settings.theme {
+            HostTheme::System => {
+                ctx.set_theme(egui::ThemePreference::System);
+            }
+            HostTheme::Light => {
+                ctx.set_theme(egui::ThemePreference::Light);
+                ctx.set_visuals_of(egui::Theme::Light, egui::Visuals::light());
+            }
+            HostTheme::Dark => {
+                ctx.set_theme(egui::ThemePreference::Dark);
+                ctx.set_visuals_of(egui::Theme::Dark, egui::Visuals::dark());
+            }
         }
-        ctx.request_repaint();
+        self.applied_theme = Some(self.settings.theme);
     }
 
     pub fn recent_files(&self) -> &[PathBuf] {
@@ -438,6 +494,9 @@ impl NexHostState {
 
     /// Khôi phục các tab từ `session.json` trong `data_dir`, trả về danh sách lỗi nếu có tệp hỏng/thiếu.
     pub fn restore_session(&mut self, ctx: &egui::Context) -> Vec<String> {
+        if !self.settings.restore_session {
+            return Vec::new();
+        }
         let Some(dir) = self.data_dir.clone() else {
             return Vec::new();
         };
@@ -694,6 +753,17 @@ impl NexHostState {
         );
         let next_tab = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Tab);
 
+        let settings_key = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Comma);
+        if ctx.input_mut(|i| i.consume_shortcut(&settings_key)) {
+            if self.settings_modal.open {
+                self.settings_modal.open = false;
+            } else {
+                self.open_settings_modal();
+            }
+        }
+        if self.settings_modal.open {
+            return;
+        }
         if ctx.input_mut(|i| i.consume_shortcut(&open)) {
             self.trigger_open_picker(ctx, frame);
         }
@@ -736,7 +806,8 @@ impl NexHostState {
     }
 
     pub fn render_ui_with_frame(&mut self, ui: &mut egui::Ui, frame: Option<&eframe::Frame>) {
-        ensure_fallback_font(ui.ctx());
+        self.sync_theme(ui.ctx());
+        fonts::ensure_ui_fonts(ui.ctx(), self.settings.ui_font, self.settings.ui_scale);
         scope_parent_frame(frame, || {
             let ctx = ui.ctx().clone();
             self.poll_saving(&ctx);
@@ -752,6 +823,8 @@ impl NexHostState {
             let mut open_recent: Option<PathBuf> = None;
             let mut clear_recent = false;
             let mut next_lang: Option<HostLanguage> = None;
+            let mut next_theme: Option<HostTheme> = None;
+            let mut open_settings_modal = false;
             let is_en = self.effective_language() == "en";
             let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
             let showing_home = self.home_active || self.tabs.is_empty();
@@ -938,9 +1011,20 @@ impl NexHostState {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let gear_resp = tab_strip::gear_button(ui, txt("Cài đặt", "Settings"));
                             egui::Popup::menu(&gear_resp).show(|ui| {
-                                ui.set_min_width(220.0);
+                                ui.set_min_width(232.0);
+                                if ui
+                                    .button(txt(
+                                        "Cài đặt chi tiết... (Ctrl+,)",
+                                        "Settings... (Ctrl+,)",
+                                    ))
+                                    .clicked()
+                                {
+                                    open_settings_modal = true;
+                                    ui.close();
+                                }
+                                ui.separator();
                                 ui.menu_button(
-                                    match self.language {
+                                    match self.settings.language {
                                         HostLanguage::Auto => {
                                             txt("Ngôn ngữ: Tự động", "Language: Auto")
                                         }
@@ -967,12 +1051,39 @@ impl NexHostState {
                                         ] {
                                             if ui
                                                 .selectable_label(
-                                                    self.language == choice,
+                                                    self.settings.language == choice,
                                                     txt(vi, en),
                                                 )
                                                 .clicked()
                                             {
                                                 next_lang = Some(choice);
+                                                ui.close();
+                                            }
+                                        }
+                                    },
+                                );
+                                ui.menu_button(
+                                    match self.settings.theme {
+                                        HostTheme::System => {
+                                            txt("Giao diện: Theo hệ thống", "Theme: System")
+                                        }
+                                        HostTheme::Light => txt("Giao diện: Sáng", "Theme: Light"),
+                                        HostTheme::Dark => txt("Giao diện: Tối", "Theme: Dark"),
+                                    },
+                                    |ui| {
+                                        for (choice, vi, en) in [
+                                            (HostTheme::System, "Theo hệ thống", "System"),
+                                            (HostTheme::Light, "Sáng", "Light"),
+                                            (HostTheme::Dark, "Tối", "Dark"),
+                                        ] {
+                                            if ui
+                                                .selectable_label(
+                                                    self.settings.theme == choice,
+                                                    txt(vi, en),
+                                                )
+                                                .clicked()
+                                            {
+                                                next_theme = Some(choice);
                                                 ui.close();
                                             }
                                         }
@@ -1067,6 +1178,14 @@ impl NexHostState {
             if let Some(choice) = next_lang {
                 self.set_language(&ctx, choice);
             }
+            if let Some(theme) = next_theme {
+                let mut next = self.settings.clone();
+                next.theme = theme;
+                self.apply_settings(&ctx, next);
+            }
+            if open_settings_modal {
+                self.open_settings_modal();
+            }
 
             if go_home {
                 self.home_active = true;
@@ -1094,10 +1213,91 @@ impl NexHostState {
             if clear_recent {
                 self.clear_recent_files();
             }
+            self.show_settings_modal(&ctx, frame);
             self.show_close_prompt(&ctx);
             self.show_ocr_install_modal(&ctx, frame);
             self.sync_window_title(&ctx);
         });
+    }
+
+    fn show_settings_modal(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
+        if !self.settings_modal.open {
+            return;
+        }
+        let is_en = self.effective_language() == "en";
+        let modal_actions = settings_modal::show_settings_modal(
+            ctx,
+            &mut self.settings_modal,
+            settings_modal::SettingsContext {
+                settings: &self.settings,
+                recent_count: self.recent_files.len(),
+                folders: &self.home.folders,
+                data_dir: self.data_dir.as_ref(),
+                has_folder_picker: self.folder_picker.is_some(),
+                has_ocr: self.ocr_installer.is_some(),
+                has_shell_integration: self.shell_integration.is_some(),
+                is_en,
+            },
+        );
+        if modal_actions.close {
+            self.settings_modal.open = false;
+        }
+        if let Some(next) = modal_actions.next_settings {
+            self.apply_settings(ctx, next);
+        }
+        if modal_actions.clear_recent {
+            self.clear_recent_files();
+        }
+        if modal_actions.add_folder {
+            self.trigger_add_folder(frame);
+        }
+        if let Some(idx) = modal_actions.remove_folder
+            && self.home.remove_folder(idx)
+            && let Some(ref data_dir) = self.data_dir
+        {
+            let _ = persistence::save_folders(data_dir, &self.home.folders);
+        }
+        if let Some(action) = modal_actions.ocr_action
+            && let Some(installer) = self.ocr_installer.as_ref()
+        {
+            match installer(action, frame) {
+                Ok(msg) | Err(msg) => self.notice = Some(msg),
+            }
+        }
+        if modal_actions.refresh_shell_status
+            && let Some(shell) = self.shell_integration.as_ref()
+        {
+            self.settings_modal.open_with_registered = Some(shell.is_open_with_registered());
+        }
+        if modal_actions.register_open_with
+            && let Some(shell) = self.shell_integration.as_ref()
+        {
+            match shell.register_open_with() {
+                Ok(msg) => {
+                    self.settings_modal.open_with_registered = Some(true);
+                    self.notice = Some(msg);
+                }
+                Err(msg) => self.notice = Some(msg),
+            }
+        }
+        if modal_actions.unregister_open_with
+            && let Some(shell) = self.shell_integration.as_ref()
+        {
+            match shell.unregister_open_with() {
+                Ok(msg) => {
+                    self.settings_modal.open_with_registered = Some(false);
+                    self.notice = Some(msg);
+                }
+                Err(msg) => self.notice = Some(msg),
+            }
+        }
+        if modal_actions.open_data_dir
+            && let (Some(shell), Some(dir)) =
+                (self.shell_integration.as_ref(), self.data_dir.as_ref())
+            && let Err(msg) = shell.open_data_dir(dir)
+        {
+            self.notice = Some(msg);
+        }
     }
 
     pub fn request_close_tab(&mut self, id: TabId) -> bool {
@@ -1532,6 +1732,31 @@ mod tests {
             std::env::temp_dir().join(format!("nexoffice-host-test-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn extended_settings_roundtrip_and_legacy_compat() {
+        let legacy = persistence::parse_settings_json(r#"{"language":"vi"}"#);
+        assert_eq!(
+            legacy,
+            Some(HostSettings {
+                language: HostLanguage::Vi,
+                ..HostSettings::default()
+            })
+        );
+        let custom = HostSettings {
+            language: HostLanguage::En,
+            theme: HostTheme::Dark,
+            ui_font: HostUiFont::SegoeUi,
+            ui_scale: HostUiScale::Large,
+            restore_session: false,
+            home_start: HomeStart::FirstFolder,
+            home_view: HomeViewPref::List,
+        };
+        let encoded = persistence::encode_settings_json(&custom);
+        assert_eq!(persistence::parse_settings_json(&encoded), Some(custom));
+        let default_host = NexHostState::default();
+        assert_eq!(default_host.home.source, home_view::HomeSource::Recent);
     }
 
     #[test]

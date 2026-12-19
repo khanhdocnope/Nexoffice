@@ -66,9 +66,230 @@ pub fn resolve_system_language_for_tag(tag: Option<&str>) -> &'static str {
     if head == "vi" { "vi" } else { "en" }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Lựa chọn giao diện Sáng / Tối / Theo hệ thống.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HostTheme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl HostTheme {
+    pub fn as_pref(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
+    pub fn from_pref(pref: &str) -> Self {
+        match pref.trim().to_ascii_lowercase().as_str() {
+            "light" => Self::Light,
+            "dark" => Self::Dark,
+            _ => Self::System,
+        }
+    }
+}
+
+/// Lựa chọn phông chữ cho giao diện ngoài (thanh tab, Trang chủ, Cài đặt, menu).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HostUiFont {
+    #[default]
+    Inter,
+    SegoeUi,
+    Arial,
+    Tahoma,
+    System,
+}
+
+impl HostUiFont {
+    pub const ALL: [Self; 5] = [
+        Self::Inter,
+        Self::SegoeUi,
+        Self::Arial,
+        Self::Tahoma,
+        Self::System,
+    ];
+
+    pub fn as_pref(self) -> &'static str {
+        match self {
+            Self::Inter => "inter",
+            Self::SegoeUi => "segoe-ui",
+            Self::Arial => "arial",
+            Self::Tahoma => "tahoma",
+            Self::System => "system",
+        }
+    }
+
+    pub fn from_pref(pref: &str) -> Self {
+        match pref.trim().to_ascii_lowercase().as_str() {
+            "segoe-ui" | "segoeui" => Self::SegoeUi,
+            "arial" => Self::Arial,
+            "tahoma" => Self::Tahoma,
+            "system" => Self::System,
+            _ => Self::Inter,
+        }
+    }
+
+    pub fn label(self, is_en: bool) -> &'static str {
+        match self {
+            Self::Inter => {
+                if is_en {
+                    "Inter (Built-in, Full Vietnamese)"
+                } else {
+                    "Inter (Nhúng sẵn, chuẩn Tiếng Việt)"
+                }
+            }
+            Self::SegoeUi => "Segoe UI (Windows)",
+            Self::Arial => "Arial (Windows)",
+            Self::Tahoma => "Tahoma (Windows)",
+            Self::System => {
+                if is_en {
+                    "System Default"
+                } else {
+                    "Mặc định hệ thống"
+                }
+            }
+        }
+    }
+}
+
+/// Tỉ lệ cỡ chữ giao diện ngoài.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HostUiScale {
+    Small,
+    #[default]
+    Normal,
+    Large,
+}
+
+impl HostUiScale {
+    pub const ALL: [Self; 3] = [Self::Small, Self::Normal, Self::Large];
+
+    pub fn as_pref(self) -> &'static str {
+        match self {
+            Self::Small => "small",
+            Self::Normal => "normal",
+            Self::Large => "large",
+        }
+    }
+
+    pub fn from_pref(pref: &str) -> Self {
+        match pref.trim().to_ascii_lowercase().as_str() {
+            "small" => Self::Small,
+            "large" => Self::Large,
+            _ => Self::Normal,
+        }
+    }
+
+    pub fn factor(self) -> f32 {
+        match self {
+            Self::Small => 0.94,
+            Self::Normal => 1.0,
+            Self::Large => 1.12,
+        }
+    }
+
+    pub fn label(self, is_en: bool) -> &'static str {
+        match self {
+            Self::Small => {
+                if is_en {
+                    "Small (94%)"
+                } else {
+                    "Nhỏ (94%)"
+                }
+            }
+            Self::Normal => {
+                if is_en {
+                    "Default (100%)"
+                } else {
+                    "Chuẩn (100%)"
+                }
+            }
+            Self::Large => {
+                if is_en {
+                    "Large (112%)"
+                } else {
+                    "Lớn (112%)"
+                }
+            }
+        }
+    }
+}
+
+/// Mục hiển thị mặc định khi mở Trang chủ.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HomeStart {
+    #[default]
+    Recent,
+    FirstFolder,
+}
+
+impl HomeStart {
+    pub fn as_pref(self) -> &'static str {
+        match self {
+            Self::Recent => "recent",
+            Self::FirstFolder => "first-folder",
+        }
+    }
+
+    pub fn from_pref(pref: &str) -> Self {
+        match pref.trim().to_ascii_lowercase().as_str() {
+            "first-folder" | "folder" => Self::FirstFolder,
+            _ => Self::Recent,
+        }
+    }
+}
+
+/// Chế độ hiển thị mặc định của danh sách tài liệu trên Trang chủ.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HomeViewPref {
+    #[default]
+    Grid,
+    List,
+}
+
+impl HomeViewPref {
+    pub fn as_pref(self) -> &'static str {
+        match self {
+            Self::Grid => "grid",
+            Self::List => "list",
+        }
+    }
+
+    pub fn from_pref(pref: &str) -> Self {
+        match pref.trim().to_ascii_lowercase().as_str() {
+            "list" => Self::List,
+            _ => Self::Grid,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostSettings {
     pub language: HostLanguage,
+    pub theme: HostTheme,
+    pub ui_font: HostUiFont,
+    pub ui_scale: HostUiScale,
+    pub restore_session: bool,
+    pub home_start: HomeStart,
+    pub home_view: HomeViewPref,
+}
+
+impl Default for HostSettings {
+    fn default() -> Self {
+        Self {
+            language: HostLanguage::Auto,
+            theme: HostTheme::System,
+            ui_font: HostUiFont::Inter,
+            ui_scale: HostUiScale::Normal,
+            restore_session: true,
+            home_start: HomeStart::Recent,
+            home_view: HomeViewPref::Grid,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -216,6 +437,25 @@ pub fn encode_session_json(session: &SessionSnapshot) -> String {
 pub fn encode_settings_json(settings: &HostSettings) -> String {
     let mut out = String::from("{\n  \"language\": ");
     push_json_string(&mut out, settings.language.as_pref());
+    out.push_str(",\n  \"theme\": ");
+    push_json_string(&mut out, settings.theme.as_pref());
+    out.push_str(",\n  \"ui_font\": ");
+    push_json_string(&mut out, settings.ui_font.as_pref());
+    out.push_str(",\n  \"ui_scale\": ");
+    push_json_string(&mut out, settings.ui_scale.as_pref());
+    let _ = write!(
+        out,
+        ",\n  \"restore_session\": {}",
+        if settings.restore_session {
+            "true"
+        } else {
+            "false"
+        }
+    );
+    out.push_str(",\n  \"home_start\": ");
+    push_json_string(&mut out, settings.home_start.as_pref());
+    out.push_str(",\n  \"home_view\": ");
+    push_json_string(&mut out, settings.home_view.as_pref());
     out.push_str("\n}\n");
     out
 }
@@ -302,18 +542,35 @@ pub fn parse_session_json(input: &str) -> Option<SessionSnapshot> {
 
 pub fn parse_settings_json(input: &str) -> Option<HostSettings> {
     let mut p = JsonParser::new(input);
-    let mut language: Option<HostLanguage> = None;
+    let mut settings = HostSettings::default();
     p.parse_object(|key, parser| {
-        if key == "language" {
-            language = Some(HostLanguage::from_pref(&parser.parse_string()?));
-        } else {
-            parser.skip_value()?;
+        match key.as_str() {
+            "language" => {
+                settings.language = HostLanguage::from_pref(&parser.parse_string()?);
+            }
+            "theme" => {
+                settings.theme = HostTheme::from_pref(&parser.parse_string()?);
+            }
+            "ui_font" => {
+                settings.ui_font = HostUiFont::from_pref(&parser.parse_string()?);
+            }
+            "ui_scale" => {
+                settings.ui_scale = HostUiScale::from_pref(&parser.parse_string()?);
+            }
+            "restore_session" => {
+                settings.restore_session = parser.parse_bool()?;
+            }
+            "home_start" => {
+                settings.home_start = HomeStart::from_pref(&parser.parse_string()?);
+            }
+            "home_view" => {
+                settings.home_view = HomeViewPref::from_pref(&parser.parse_string()?);
+            }
+            _ => parser.skip_value()?,
         }
         Some(())
     })?;
-    Some(HostSettings {
-        language: language.unwrap_or_default(),
-    })
+    Some(settings)
 }
 
 struct JsonParser<'a> {
@@ -401,6 +658,19 @@ impl<'a> JsonParser<'a> {
                 }
                 _ => return None,
             }
+        }
+    }
+
+    fn parse_bool(&mut self) -> Option<bool> {
+        self.skip_ws();
+        if self.bytes.get(self.pos..self.pos + 4) == Some(b"true") {
+            self.pos += 4;
+            Some(true)
+        } else if self.bytes.get(self.pos..self.pos + 5) == Some(b"false") {
+            self.pos += 5;
+            Some(false)
+        } else {
+            None
         }
     }
 

@@ -98,6 +98,12 @@ fn build_embedded_app(ctx: &egui::Context, config: &PdfConfig) -> PdfCraftApp {
     app
 }
 
+/// Tạo ảnh thu nhỏ trang 1 (RGBA8 premultiplied) cho tệp PDF tại `path` để hiển thị trên Trang chủ.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render_pdf_thumbnail(path: &Path, max_height: u32) -> Option<(u32, u32, Vec<u8>)> {
+    pdfcraft_ui_egui::render_pdf_thumbnail_rgba(path, max_height)
+}
+
 /// Module adapter cho PdfCraft chạy nhúng trong một tab của NexOffice.
 pub struct PdfModule {
     app: PdfCraftApp,

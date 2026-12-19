@@ -162,6 +162,21 @@ fn main() -> eframe::Result {
             if std::env::var_os("NEX_HOME").is_some() {
                 host.set_home_active(true);
             }
+            if std::env::var_os("NEX_VI").is_some() {
+                host.set_language(&cc.egui_ctx, nexoffice_host::HostLanguage::Vi);
+            }
+            if dark {
+                let mut s = host.settings().clone();
+                s.theme = nexoffice_host::HostTheme::Dark;
+                host.apply_settings(&cc.egui_ctx, s);
+            } else {
+                let mut s = host.settings().clone();
+                s.theme = nexoffice_host::HostTheme::Light;
+                host.apply_settings(&cc.egui_ctx, s);
+            }
+            if std::env::var_os("NEX_SETTINGS").is_some() {
+                host.open_settings_modal();
+            }
             Ok(Box::new(Preview {
                 host,
                 frames: 0,

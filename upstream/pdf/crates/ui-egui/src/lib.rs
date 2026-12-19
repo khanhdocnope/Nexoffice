@@ -113,6 +113,8 @@ mod state;
 mod tools;
 mod workflows;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use app::render_pdf_thumbnail_rgba; // nex: patch 008
 pub(crate) use app::same_file;
 pub use app::settings;
 pub(crate) use app::{MAX_AUTHOR_CHARS, copy_refused, date_text_for_pdf, print_refused};

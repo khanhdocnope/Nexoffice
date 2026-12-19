@@ -1,15 +1,58 @@
 //! Màn hình Home Hub 2 cột của NexOffice: thanh bên (Gần đây + Thư mục ghim),
 //! 4 thẻ tạo nhanh tài liệu, bộ lọc loại tệp, tìm kiếm và lưới/danh sách xem trước.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Instant, SystemTime};
 
-use egui::{Align2, Color32, CornerRadius, FontId, Rect, Response, Sense, Stroke, pos2, vec2};
+use egui::{
+    Align2, Color32, ColorImage, CornerRadius, FontId, Rect, Response, Sense, Stroke,
+    TextureHandle, TextureOptions, pos2, vec2,
+};
 
+use crate::persistence::{HomeStart, HomeViewPref};
 use crate::{ModuleKind, NexHostState, tab_strip};
 
-const SIDEBAR_WIDTH: f32 = 200.0;
+const SIDEBAR_WIDTH: f32 = 204.0;
 const CACHE_TTL_SECS: u64 = 2;
+
+/// Hàm sinh ảnh xem trước cho tệp (chạy trên luồng nền để không làm khựng giao diện).
+pub type ThumbnailProviderFn = Arc<dyn Fn(&Path) -> Option<ColorImage> + Send + Sync + 'static>;
+
+enum ThumbState {
+    Pending,
+    Ready(TextureHandle),
+    Unavailable,
+}
+
+struct ThumbWorker {
+    tx: Sender<PathBuf>,
+    rx: Receiver<(PathBuf, Option<ColorImage>)>,
+}
+
+impl ThumbWorker {
+    fn new(provider: ThumbnailProviderFn, ctx: egui::Context) -> Self {
+        let (job_tx, job_rx) = mpsc::channel::<PathBuf>();
+        let (res_tx, res_rx) = mpsc::channel::<(PathBuf, Option<ColorImage>)>();
+        let _ = std::thread::Builder::new()
+            .name("nexoffice-thumbs".into())
+            .spawn(move || {
+                while let Ok(path) = job_rx.recv() {
+                    let img = provider(&path);
+                    if res_tx.send((path, img)).is_err() {
+                        break;
+                    }
+                    ctx.request_repaint();
+                }
+            });
+        Self {
+            tx: job_tx,
+            rx: res_rx,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HomeSource {
@@ -45,39 +88,62 @@ pub(crate) struct HomeState {
     pub filter: HomeFilter,
     pub view_mode: HomeViewMode,
     cached_folder: Option<(PathBuf, Instant, Vec<HomeEntry>)>,
+    thumb_provider: Option<ThumbnailProviderFn>,
+    thumb_worker: Option<ThumbWorker>,
+    thumbs: HashMap<PathBuf, ThumbState>,
 }
 
 impl Default for HomeState {
     fn default() -> Self {
         let mut folders = Vec::new();
-        let mut source = HomeSource::Recent;
         if let Some(docs) = default_documents_dir() {
             folders.push(docs);
-            source = HomeSource::Folder(0);
         }
         Self {
-            source,
+            // Mặc định mở tab "Gần đây" khi mới vào Trang chủ.
+            source: HomeSource::Recent,
             folders,
             search: String::new(),
             filter: HomeFilter::All,
             view_mode: HomeViewMode::Grid,
             cached_folder: None,
+            thumb_provider: None,
+            thumb_worker: None,
+            thumbs: HashMap::new(),
         }
     }
 }
 
 impl HomeState {
-    pub fn set_folders(&mut self, folders: Vec<PathBuf>) {
+    pub fn set_thumbnail_provider(&mut self, provider: ThumbnailProviderFn) {
+        self.thumb_provider = Some(provider);
+        self.thumb_worker = None;
+        self.thumbs.clear();
+    }
+
+    pub fn apply_preferences(&mut self, start: HomeStart, view: HomeViewPref) {
+        self.source = match start {
+            HomeStart::Recent => HomeSource::Recent,
+            HomeStart::FirstFolder if !self.folders.is_empty() => HomeSource::Folder(0),
+            HomeStart::FirstFolder => HomeSource::Recent,
+        };
+        self.view_mode = match view {
+            HomeViewPref::Grid => HomeViewMode::Grid,
+            HomeViewPref::List => HomeViewMode::List,
+        };
+    }
+
+    pub fn set_folders(&mut self, folders: Vec<PathBuf>, start: HomeStart) {
         self.folders = folders;
         if self.folders.is_empty()
             && let Some(docs) = default_documents_dir()
         {
             self.folders.push(docs);
         }
-        self.source = if self.folders.is_empty() {
-            HomeSource::Recent
-        } else {
-            HomeSource::Folder(0)
+        self.source = match start {
+            HomeStart::Recent => HomeSource::Recent,
+            HomeStart::FirstFolder if !self.folders.is_empty() => HomeSource::Folder(0),
+            HomeStart::FirstFolder => HomeSource::Recent,
         };
         self.cached_folder = None;
     }
@@ -91,6 +157,62 @@ impl HomeState {
         self.source = HomeSource::Folder(self.folders.len().saturating_sub(1));
         self.cached_folder = None;
         true
+    }
+
+    pub fn remove_folder(&mut self, idx: usize) -> bool {
+        if idx >= self.folders.len() {
+            return false;
+        }
+        self.folders.remove(idx);
+        self.source = match self.source {
+            HomeSource::Folder(cur) if cur == idx => HomeSource::Recent,
+            HomeSource::Folder(cur) if cur > idx => HomeSource::Folder(cur - 1),
+            other => other,
+        };
+        self.cached_folder = None;
+        true
+    }
+
+    fn poll_thumbnails(&mut self, ctx: &egui::Context) {
+        let Some(worker) = self.thumb_worker.as_ref() else {
+            return;
+        };
+        while let Ok((path, maybe_img)) = worker.rx.try_recv() {
+            match maybe_img {
+                Some(img) => {
+                    let key = format!("nexoffice-thumb-{}", path.display());
+                    let handle = ctx.load_texture(key, img, TextureOptions::LINEAR);
+                    self.thumbs.insert(path, ThumbState::Ready(handle));
+                }
+                None => {
+                    self.thumbs.insert(path, ThumbState::Unavailable);
+                }
+            }
+        }
+    }
+
+    fn request_thumbnail(&mut self, ctx: &egui::Context, path: &Path) -> Option<&TextureHandle> {
+        if !self.thumbs.contains_key(path) {
+            if let Some(provider) = self.thumb_provider.clone() {
+                if self.thumb_worker.is_none() {
+                    self.thumb_worker = Some(ThumbWorker::new(provider, ctx.clone()));
+                }
+                if let Some(worker) = self.thumb_worker.as_ref()
+                    && worker.tx.send(path.to_path_buf()).is_ok()
+                {
+                    self.thumbs.insert(path.to_path_buf(), ThumbState::Pending);
+                } else {
+                    self.thumbs
+                        .insert(path.to_path_buf(), ThumbState::Unavailable);
+                }
+            } else {
+                return None;
+            }
+        }
+        match self.thumbs.get(path) {
+            Some(ThumbState::Ready(tex)) => Some(tex),
+            _ => None,
+        }
     }
 
     fn folder_entries(&mut self, dir: &Path) -> Vec<HomeEntry> {
@@ -331,6 +453,7 @@ pub(crate) fn render_home_view(
     let mut actions = HomeActions::default();
     let pal = HomePalette::of(ui.visuals().dark_mode);
     let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
+    state.poll_thumbnails(ui.ctx());
 
     // Nạp trước số lượng/danh sách của các thư mục ghim để sidebar và tiêu đề luôn khớp.
     let active_folder_idx = match state.source {
@@ -494,23 +617,42 @@ pub(crate) fn render_home_view(
             let card_w = ((avail_w - 3.0 * gap) / 4.0).max(120.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                for (kind, title, sub_vi, sub_en) in [
-                    (ModuleKind::Word, "NexOffice Word", "Văn bản", "Docs"),
-                    (ModuleKind::Sheet, "NexOffice Excel", "Bảng tính", "Sheets"),
+                for (kind, title_vi, title_en, sub_vi, sub_en) in [
+                    (
+                        ModuleKind::Word,
+                        "Tạo file Word",
+                        "New Word file",
+                        "Văn bản (.docx)",
+                        "Document (.docx)",
+                    ),
+                    (
+                        ModuleKind::Sheet,
+                        "Tạo file Excel",
+                        "New Excel file",
+                        "Bảng tính (.xlsx)",
+                        "Spreadsheet (.xlsx)",
+                    ),
                     (
                         ModuleKind::Deck,
-                        "NexOffice PowerPoint",
-                        "Trình chiếu",
-                        "Slides",
+                        "Tạo file PowerPoint",
+                        "New PowerPoint file",
+                        "Trình chiếu (.pptx)",
+                        "Slides (.pptx)",
                     ),
-                    (ModuleKind::Pdf, "NexOffice PDF", "PDF", "PDF"),
+                    (
+                        ModuleKind::Pdf,
+                        "Tạo file PDF",
+                        "New PDF file",
+                        "Tài liệu (.pdf)",
+                        "PDF document",
+                    ),
                 ] {
                     let enabled = blank_available(kind);
                     if quick_create_card(
                         ui,
                         &pal,
                         kind,
-                        title,
+                        if is_en { title_en } else { title_vi },
                         if is_en { sub_en } else { sub_vi },
                         card_w,
                         enabled,
@@ -580,11 +722,24 @@ pub(crate) fn render_home_view(
                             let col_w = ((grid_w - card_gap * (cols.saturating_sub(1) as f32))
                                 / (cols as f32))
                                 .max(160.0);
+                            let ctx = ui.ctx().clone();
                             for chunk in filtered.chunks(cols) {
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = card_gap;
                                     for entry in chunk {
-                                        if document_grid_card(ui, &pal, entry, col_w, is_en) {
+                                        let thumb = if entry.kind == ModuleKind::Pdf {
+                                            state.request_thumbnail(&ctx, &entry.path).cloned()
+                                        } else {
+                                            None
+                                        };
+                                        if document_grid_card(
+                                            ui,
+                                            &pal,
+                                            entry,
+                                            thumb.as_ref(),
+                                            col_w,
+                                            is_en,
+                                        ) {
                                             actions.open_path = Some(entry.path.clone());
                                         }
                                     }
@@ -859,21 +1014,12 @@ fn quick_create_card(
             Stroke::new(1.0, pal.border),
             egui::StrokeKind::Inside,
         );
-        let accent = tab_strip::accent(kind);
-        let block = Rect::from_min_size(
-            pos2(rect.left() + 14.0, rect.center().y - 14.0),
-            vec2(20.0, 28.0),
+        let icon_rect = Rect::from_min_size(
+            pos2(rect.left() + 14.0, rect.center().y - 16.0),
+            vec2(26.0, 32.0),
         );
-        painter.rect_filled(
-            block,
-            CornerRadius::same(4),
-            if enabled {
-                accent
-            } else {
-                accent.gamma_multiply(0.4)
-            },
-        );
-        let text_x = block.right() + 12.0;
+        paint_doc_icon(painter, icon_rect, kind, enabled);
+        let text_x = icon_rect.right() + 12.0;
         let title_color = if enabled {
             pal.text_strong
         } else {
@@ -1073,14 +1219,128 @@ fn preview_tint(kind: ModuleKind, dark: bool) -> Color32 {
     }
 }
 
+/// Vẽ icon tài liệu vector có góc gấp và chữ/biểu tượng đặc trưng (`W`, `X`, `P`, `PDF`).
+pub(crate) fn paint_doc_icon(painter: &egui::Painter, rect: Rect, kind: ModuleKind, enabled: bool) {
+    let base = tab_strip::accent(kind);
+    let fill = if enabled {
+        base
+    } else {
+        base.gamma_multiply(0.4)
+    };
+    let fold = (rect.width() * 0.28).clamp(4.0, 8.0);
+    let top_right_outer = pos2(rect.right(), rect.top());
+    let fold_pts = vec![
+        pos2(rect.right() - fold, rect.top()),
+        pos2(rect.right() - fold, rect.top() + fold),
+        pos2(rect.right(), rect.top() + fold),
+    ];
+    let body = vec![
+        pos2(rect.left() + 2.0, rect.top()),
+        pos2(rect.right() - fold, rect.top()),
+        pos2(rect.right(), rect.top() + fold),
+        pos2(rect.right(), rect.bottom() - 2.0),
+        pos2(rect.right() - 2.0, rect.bottom()),
+        pos2(rect.left() + 2.0, rect.bottom()),
+        pos2(rect.left(), rect.bottom() - 2.0),
+        pos2(rect.left(), rect.top() + 2.0),
+    ];
+    painter.add(egui::Shape::convex_polygon(body, fill, Stroke::NONE));
+    painter.add(egui::Shape::convex_polygon(
+        fold_pts,
+        Color32::from_white_alpha(if enabled { 90 } else { 40 }),
+        Stroke::NONE,
+    ));
+    // Tiny triangle cutout effect isn't needed on solid pastel background; draw subtle top-right stroke
+    let _ = top_right_outer;
+
+    let white = Color32::WHITE;
+    let cx = rect.center().x - fold * 0.08;
+    let cy = rect.center().y + fold * 0.14;
+    match kind {
+        ModuleKind::Word => {
+            painter.text(
+                pos2(cx, cy - 1.0),
+                Align2::CENTER_CENTER,
+                "W",
+                FontId::proportional((rect.height() * 0.44).max(9.0)),
+                white,
+            );
+            // Hai dòng văn bản nhỏ phía dưới nếu icon đủ lớn
+            if rect.height() >= 24.0 {
+                let y = rect.bottom() - 5.5;
+                painter.line_segment(
+                    [pos2(rect.left() + 5.0, y), pos2(rect.right() - 5.0, y)],
+                    Stroke::new(1.2, Color32::from_white_alpha(180)),
+                );
+            }
+        }
+        ModuleKind::Sheet => {
+            painter.text(
+                pos2(cx, cy - 1.5),
+                Align2::CENTER_CENTER,
+                "X",
+                FontId::proportional((rect.height() * 0.42).max(9.0)),
+                white,
+            );
+            if rect.height() >= 24.0 {
+                let g = Rect::from_min_size(
+                    pos2(rect.left() + 5.0, rect.bottom() - 8.0),
+                    vec2(rect.width() - 10.0, 4.0),
+                );
+                painter.rect_stroke(
+                    g,
+                    CornerRadius::same(1),
+                    Stroke::new(0.8, Color32::from_white_alpha(190)),
+                    egui::StrokeKind::Middle,
+                );
+                painter.line_segment(
+                    [pos2(g.center().x, g.top()), pos2(g.center().x, g.bottom())],
+                    Stroke::new(0.8, Color32::from_white_alpha(190)),
+                );
+            }
+        }
+        ModuleKind::Deck => {
+            painter.text(
+                pos2(cx, cy - 1.5),
+                Align2::CENTER_CENTER,
+                "P",
+                FontId::proportional((rect.height() * 0.44).max(9.0)),
+                white,
+            );
+            if rect.height() >= 24.0 {
+                painter.circle_filled(
+                    pos2(rect.right() - 7.0, rect.bottom() - 6.0),
+                    2.6,
+                    Color32::from_white_alpha(190),
+                );
+            }
+        }
+        ModuleKind::Pdf => {
+            let label = if rect.width() >= 22.0 { "PDF" } else { "P" };
+            painter.text(
+                pos2(cx, cy + 3.2),
+                Align2::CENTER_CENTER,
+                label,
+                FontId::proportional((rect.width() * 0.34).max(7.5)),
+                white,
+            );
+            if rect.height() >= 24.0 {
+                let c = pos2(cx, rect.top() + 8.5);
+                painter.circle_stroke(c, 3.0, Stroke::new(1.2, Color32::from_white_alpha(220)));
+            }
+        }
+    }
+}
+
 fn document_grid_card(
     ui: &mut egui::Ui,
     pal: &HomePalette,
     entry: &HomeEntry,
+    thumb: Option<&TextureHandle>,
     width: f32,
     is_en: bool,
 ) -> bool {
-    let height = 172.0_f32;
+    let height = 186.0_f32;
     let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
@@ -1093,12 +1353,12 @@ fn document_grid_card(
             rect,
             CornerRadius::same(10),
             pal.card_bg,
-            Stroke::new(1.0, stroke_color),
+            Stroke::new(if resp.hovered() { 1.4 } else { 1.0 }, stroke_color),
             egui::StrokeKind::Inside,
         );
 
         let top_rect =
-            Rect::from_min_size(rect.min + vec2(1.0, 1.0), vec2(rect.width() - 2.0, 102.0));
+            Rect::from_min_size(rect.min + vec2(1.0, 1.0), vec2(rect.width() - 2.0, 118.0));
         painter.rect_filled(
             top_rect,
             CornerRadius {
@@ -1109,9 +1369,13 @@ fn document_grid_card(
             },
             preview_tint(entry.kind, pal.dark),
         );
-        paint_mini_preview(painter, top_rect, entry.kind);
+        if let Some(tex) = thumb {
+            paint_thumbnail_image(painter, top_rect, tex, entry.kind);
+        } else {
+            paint_mini_preview(painter, top_rect, entry.kind);
+        }
 
-        // Vùng thông tin phía dưới
+        // Vùng thông tin phía dưới kèm icon loại tệp nhỏ cạnh tên
         let bottom_rect = Rect::from_min_max(pos2(rect.left(), top_rect.bottom()), rect.max);
         let max_text_w = (bottom_rect.width() - 24.0).max(20.0);
         let mut name_job = egui::text::LayoutJob::simple_singleline(
@@ -1124,7 +1388,7 @@ fn document_grid_card(
         name_job.wrap.overflow_character = Some('…');
         let name_galley = painter.layout_job(name_job);
         painter.galley(
-            pos2(bottom_rect.left() + 12.0, bottom_rect.top() + 12.0),
+            pos2(bottom_rect.left() + 12.0, bottom_rect.top() + 11.0),
             name_galley,
             pal.text_strong,
         );
@@ -1145,13 +1409,49 @@ fn document_grid_card(
         meta_job.wrap.overflow_character = Some('…');
         let meta_galley = painter.layout_job(meta_job);
         painter.galley(
-            pos2(bottom_rect.left() + 12.0, bottom_rect.top() + 36.0),
+            pos2(bottom_rect.left() + 12.0, bottom_rect.top() + 34.0),
             meta_galley,
             pal.text_muted,
         );
     }
     resp.on_hover_text(entry.path.display().to_string())
         .clicked()
+}
+
+fn paint_thumbnail_image(
+    painter: &egui::Painter,
+    area: Rect,
+    tex: &TextureHandle,
+    kind: ModuleKind,
+) {
+    let size = tex.size_vec2();
+    if size.x <= 0.0 || size.y <= 0.0 {
+        paint_mini_preview(painter, area, kind);
+        return;
+    }
+    let avail = area.shrink2(vec2(14.0, 9.0));
+    let scale = (avail.width() / size.x).min(avail.height() / size.y);
+    let draw_size = vec2(size.x * scale, size.y * scale);
+    let img_rect = Rect::from_center_size(area.center(), draw_size);
+    // Đổ bóng mềm nhẹ dưới tờ giấy thu nhỏ
+    painter.rect_filled(
+        img_rect.translate(vec2(0.0, 2.0)),
+        CornerRadius::same(3),
+        Color32::from_black_alpha(28),
+    );
+    painter.rect_filled(img_rect, CornerRadius::same(2), Color32::WHITE);
+    painter.image(
+        tex.id(),
+        img_rect,
+        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
+    painter.rect_stroke(
+        img_rect,
+        CornerRadius::same(2),
+        Stroke::new(0.8, Color32::from_black_alpha(30)),
+        egui::StrokeKind::Outside,
+    );
 }
 
 fn paint_mini_preview(painter: &egui::Painter, area: Rect, kind: ModuleKind) {
@@ -1163,28 +1463,49 @@ fn paint_mini_preview(painter: &egui::Painter, area: Rect, kind: ModuleKind) {
 
     match kind {
         ModuleKind::Word => {
-            let page = Rect::from_center_size(center, vec2(50.0, 68.0));
+            let page = Rect::from_center_size(center, vec2(62.0, 84.0));
+            painter.rect_filled(
+                page.translate(vec2(0.0, 2.0)),
+                CornerRadius::same(4),
+                Color32::from_black_alpha(18),
+            );
             painter.rect_filled(page, CornerRadius::same(4), sheet_bg);
             painter.rect_filled(
-                Rect::from_min_size(page.min + vec2(12.0, 8.0), vec2(22.0, 4.0)),
+                Rect::from_min_size(page.min + vec2(10.0, 10.0), vec2(26.0, 5.0)),
                 CornerRadius::same(1),
                 accent,
             );
-            for i in 0..4 {
-                let y = page.top() + 20.0 + (i as f32) * 8.0;
-                let w = if i == 3 { 18.0 } else { 28.0 };
+            for i in 0..6 {
+                let y = page.top() + 23.0 + (i as f32) * 8.5;
+                let w = match i {
+                    2 => 30.0,
+                    5 => 22.0,
+                    _ => 42.0,
+                };
                 painter.rect_filled(
-                    Rect::from_min_size(pos2(page.left() + 11.0, y), vec2(w, 3.0)),
+                    Rect::from_min_size(pos2(page.left() + 10.0, y), vec2(w, 3.0)),
                     CornerRadius::same(1),
                     muted_line,
                 );
             }
+            painter.text(
+                pos2(page.right() - 8.0, page.bottom() - 10.0),
+                Align2::RIGHT_CENTER,
+                "W",
+                FontId::proportional(10.0),
+                accent,
+            );
         }
         ModuleKind::Sheet => {
-            let sheet = Rect::from_center_size(center, vec2(74.0, 56.0));
+            let sheet = Rect::from_center_size(center, vec2(92.0, 68.0));
+            painter.rect_filled(
+                sheet.translate(vec2(0.0, 2.0)),
+                CornerRadius::same(4),
+                Color32::from_black_alpha(18),
+            );
             painter.rect_filled(sheet, CornerRadius::same(4), sheet_bg);
             painter.rect_filled(
-                Rect::from_min_size(sheet.min, vec2(sheet.width(), 13.0)),
+                Rect::from_min_size(sheet.min, vec2(sheet.width(), 15.0)),
                 CornerRadius {
                     nw: 4,
                     ne: 4,
@@ -1194,56 +1515,99 @@ fn paint_mini_preview(painter: &egui::Painter, area: Rect, kind: ModuleKind) {
                 accent,
             );
             let grid_stroke = Stroke::new(1.0, light_block);
-            painter.line_segment(
-                [
-                    pos2(sheet.left(), sheet.top() + 27.0),
-                    pos2(sheet.right(), sheet.top() + 27.0),
-                ],
-                grid_stroke,
-            );
-            painter.line_segment(
-                [
-                    pos2(sheet.left(), sheet.top() + 41.0),
-                    pos2(sheet.right(), sheet.top() + 41.0),
-                ],
-                grid_stroke,
-            );
-            painter.line_segment(
-                [
-                    pos2(sheet.left() + 26.0, sheet.top() + 13.0),
-                    pos2(sheet.left() + 26.0, sheet.bottom()),
-                ],
-                grid_stroke,
+            for r in 1..4 {
+                let y = sheet.top() + 15.0 + (r as f32) * 13.0;
+                painter.line_segment([pos2(sheet.left(), y), pos2(sheet.right(), y)], grid_stroke);
+            }
+            for x_off in [28.0_f32, 60.0] {
+                painter.line_segment(
+                    [
+                        pos2(sheet.left() + x_off, sheet.top() + 15.0),
+                        pos2(sheet.left() + x_off, sheet.bottom()),
+                    ],
+                    grid_stroke,
+                );
+            }
+            // Highlighted cell tint
+            painter.rect_filled(
+                Rect::from_min_size(
+                    pos2(sheet.left() + 29.0, sheet.top() + 29.0),
+                    vec2(30.0, 12.0),
+                ),
+                CornerRadius::same(1),
+                accent.gamma_multiply(0.18),
             );
         }
         ModuleKind::Deck => {
-            let slide = Rect::from_center_size(center, vec2(78.0, 52.0));
+            let slide = Rect::from_center_size(center, vec2(98.0, 60.0));
+            painter.rect_filled(
+                slide.translate(vec2(0.0, 2.0)),
+                CornerRadius::same(5),
+                Color32::from_black_alpha(18),
+            );
             painter.rect_filled(slide, CornerRadius::same(5), sheet_bg);
             painter.rect_filled(
-                Rect::from_min_size(slide.min + vec2(12.0, 17.0), vec2(36.0, 5.0)),
+                Rect::from_min_size(slide.min + vec2(12.0, 15.0), vec2(44.0, 6.0)),
                 CornerRadius::same(2),
                 accent,
             );
             painter.rect_filled(
-                Rect::from_min_size(slide.min + vec2(12.0, 26.0), vec2(22.0, 4.0)),
+                Rect::from_min_size(slide.min + vec2(12.0, 26.0), vec2(32.0, 4.0)),
                 CornerRadius::same(1),
                 muted_line,
             );
+            painter.rect_filled(
+                Rect::from_min_size(slide.min + vec2(12.0, 34.0), vec2(26.0, 4.0)),
+                CornerRadius::same(1),
+                light_block,
+            );
+            // Mini chart bar on right of slide
+            for (i, h) in [12.0_f32, 22.0, 16.0].into_iter().enumerate() {
+                let x = slide.right() - 32.0 + (i as f32) * 8.0;
+                painter.rect_filled(
+                    Rect::from_min_size(pos2(x, slide.bottom() - 12.0 - h), vec2(5.5, h)),
+                    CornerRadius::same(1),
+                    if i == 1 {
+                        accent
+                    } else {
+                        accent.gamma_multiply(0.45)
+                    },
+                );
+            }
         }
         ModuleKind::Pdf => {
-            let page = Rect::from_center_size(center, vec2(50.0, 68.0));
+            let page = Rect::from_center_size(center, vec2(62.0, 84.0));
+            painter.rect_filled(
+                page.translate(vec2(0.0, 2.0)),
+                CornerRadius::same(4),
+                Color32::from_black_alpha(18),
+            );
             painter.rect_filled(page, CornerRadius::same(4), sheet_bg);
             painter.rect_filled(
-                Rect::from_min_size(page.min + vec2(10.0, 14.0), vec2(30.0, 22.0)),
+                Rect::from_min_size(page.min + vec2(10.0, 11.0), vec2(42.0, 24.0)),
                 CornerRadius::same(2),
                 light_block,
             );
+            for i in 0..3 {
+                let y = page.top() + 43.0 + (i as f32) * 7.5;
+                let w = if i == 2 { 26.0 } else { 42.0 };
+                painter.rect_filled(
+                    Rect::from_min_size(pos2(page.left() + 10.0, y), vec2(w, 3.0)),
+                    CornerRadius::same(1),
+                    muted_line,
+                );
+            }
+            let badge = Rect::from_min_size(
+                pos2(page.left() + 10.0, page.bottom() - 17.0),
+                vec2(26.0, 11.0),
+            );
+            painter.rect_filled(badge, CornerRadius::same(2), accent);
             painter.text(
-                pos2(page.left() + 10.0, page.bottom() - 10.0),
-                Align2::LEFT_CENTER,
+                badge.center(),
+                Align2::CENTER_CENTER,
                 "PDF",
-                FontId::proportional(9.0),
-                accent,
+                FontId::proportional(7.5),
+                Color32::WHITE,
             );
         }
     }
@@ -1272,8 +1636,8 @@ fn document_list_row(
             egui::StrokeKind::Inside,
         );
         let badge =
-            Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(14.0, 18.0));
-        painter.rect_filled(badge, CornerRadius::same(3), tab_strip::accent(entry.kind));
+            Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), vec2(18.0, 22.0));
+        paint_doc_icon(painter, badge, entry.kind, true);
 
         let rel = format_relative_time(entry.modified, is_en);
         let meta = if rel.is_empty() {

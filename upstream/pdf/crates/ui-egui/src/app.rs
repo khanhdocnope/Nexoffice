@@ -888,7 +888,13 @@ impl PdfCraftApp {
         #[cfg(all(not(target_arch = "wasm32"), feature = "upstream-net"))] // nex: patch 002
         self.update_logic(ctx);
         let scope = self.agent_scope();
-        crate::agent_scope::confine(scope.as_ref(), || self.guarded_frame(ctx, |app| app.logic_unguarded(ctx)));
+        crate::agent_scope::confine(scope.as_ref(), || {
+            self.guarded_frame(ctx, |app| {
+                app.logic_unguarded(ctx);
+                // nex: patch 007 — xử lý câu trả lời hộp thoại Lưu ngay cả khi tab không vẽ UI (test/background tab).
+                app.save_flow_pass(ctx);
+            })
+        });
     }
 
     /// One frame's UI inside the host's `Ui`. The host calls the runtime's `before_ui` once per frame
@@ -979,6 +985,46 @@ impl PdfCraftApp {
     pub fn is_busy_saving(&self) -> bool {
         self.pending_save.is_some()
     }
+}
+
+// nex: patch 008 — tạo ảnh thu nhỏ trang 1 PDF cho Trang chủ NexOffice (không thêm crate mới vào Cargo.lock).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render_pdf_thumbnail_rgba(path: &std::path::Path, max_height: u32) -> Option<(u32, u32, Vec<u8>)> {
+    const MAX_FILE_BYTES: u64 = 128 * 1024 * 1024;
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_FILE_BYTES || max_height == 0 {
+        return None;
+    }
+    let bytes = Arc::new(std::fs::read(path).ok()?);
+    let mut renderer = pdfcraft_render::PageRenderer::new(bytes, pdfcraft_render::RenderConfig::default());
+    if renderer.page_count() == 0 {
+        return None;
+    }
+    // Render nhanh ở tỉ lệ cố định thấp rồi thu nhỏ nếu vượt `max_height` (nhẹ, không cần truy vấn media box riêng).
+    let probe = renderer.render(pdfcraft_render::RenderRequest { page: 0, scale: 0.35, preview: true, ..Default::default() });
+    if probe.error.is_some() || probe.width == 0 || probe.height == 0 {
+        return None;
+    }
+    let raw: &[u8] = &probe.rgba;
+    if raw.len() < (probe.width as usize).saturating_mul(probe.height as usize).saturating_mul(4) {
+        return None;
+    }
+    if probe.height <= max_height {
+        return Some((probe.width, probe.height, raw.to_vec()));
+    }
+    let target_h = max_height;
+    let target_w = ((probe.width as u64 * target_h as u64) / probe.height as u64).max(1) as u32;
+    let mut out = vec![0u8; (target_w as usize) * (target_h as usize) * 4];
+    for y in 0..target_h {
+        let sy = ((y as u64 * probe.height as u64) / target_h as u64) as usize;
+        for x in 0..target_w {
+            let sx = ((x as u64 * probe.width as u64) / target_w as u64) as usize;
+            let src_i = (sy * probe.width as usize + sx) * 4;
+            let dst_i = (y as usize * target_w as usize + x as usize) * 4;
+            out[dst_i..dst_i + 4].copy_from_slice(&raw[src_i..src_i + 4]);
+        }
+    }
+    Some((target_w, target_h, out))
 }
 
 impl PdfCraftApp {
