@@ -198,6 +198,18 @@ impl PdfCraftApp {
     // nex: patch 003 — khởi tạo tab PdfCraft nhúng trong NexOffice (không cài runtime trùng, không dùng DesktopWindows).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_embedded(ctx: &egui::Context, settings_dir: Option<PathBuf>) -> Self {
+        Self::new_embedded_with_dialogs(ctx, settings_dir, None)
+    }
+
+    // nex: patch 007 — như `new_embedded` nhưng hộp thoại Lưu trả lời theo kịch bản (`saved_paths`, lần lượt),
+    // KHÔNG mở hộp thoại hệ điều hành. Dùng cho test/CI: hộp thoại thật làm tiến trình test không thoát (treo).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn new_embedded_scripted(ctx: &egui::Context, settings_dir: Option<PathBuf>, saved_paths: Vec<PathBuf>) -> Self {
+        Self::new_embedded_with_dialogs(ctx, settings_dir, Some(saved_paths))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn new_embedded_with_dialogs(ctx: &egui::Context, settings_dir: Option<PathBuf>, scripted_saves: Option<Vec<PathBuf>>) -> Self {
         static NEXT_EMBEDDED_SHELL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let wake = wake_of(ctx);
         let clipboard = Clipboard::new(craft::platform::clipboard::SystemClipboard::new());
@@ -205,7 +217,13 @@ impl PdfCraftApp {
         let recovery_dir = settings_dir.as_ref().map(|dir| dir.join("recovery"));
         let (intake, _) = FileIntake::new(wake.clone());
         let services = AppServices::new(wake.clone(), clipboard, recovery_dir, None, intake, watch);
-        let (files, panels) = craft::dialogs::service::FileService::new(wake);
+        let (files, panels) = match scripted_saves {
+            Some(paths) => craft::dialogs::service::FileService::scripted(
+                wake,
+                paths.into_iter().map(|path| craft::dialogs::Answer::Saved { path, filter: None }),
+            ),
+            None => craft::dialogs::service::FileService::new(wake),
+        };
         let files = crate::confined_files::ConfinedFiles::new(Arc::new(files));
         let host = Host::builder(APP_INFO).files(Arc::new(files)).i18n(i18n::host_catalogs()).build();
         let mut app = Self::with_host(Arc::new(host), services);

@@ -307,9 +307,21 @@ mod tests {
     }
 
     #[test]
-    fn new_blank_creates_untitled_pdf_and_save_triggers_pending() -> Result<(), String> {
+    fn new_blank_creates_untitled_pdf_and_saves_through_scripted_dialog() -> Result<(), String> {
         let ctx = installed_test_ctx();
-        let mut module = PdfModule::new_blank(&ctx)?;
+        let dir = TestDir::new("nexoffice-pdf-blank-save")?;
+        let target = dir.path().join("moi.pdf");
+        // Hộp thoại Lưu trả lời theo kịch bản: KHÔNG mở cửa sổ hệ điều hành (hộp thoại thật làm tiến trình
+        // test không thoát được trên CI).
+        let mut app = PdfCraftApp::new_embedded_scripted(&ctx, None, vec![target.clone()]);
+        app.create_blank_for_host()?;
+        let mut module = PdfModule {
+            app,
+            requested: None,
+            title: String::new(),
+            path: None,
+        };
+        module.sync();
         assert_eq!(module.kind(), ModuleKind::Pdf);
         assert!(module.app().embedded);
         assert!(module.file_path().is_none());
@@ -318,12 +330,26 @@ mod tests {
         assert!(module.is_dirty());
         assert_eq!(module.request_close(), CloseDecision::HoldForPrompt);
 
-        // Untitled PDF Save asks where to write (`Pending` via `is_busy_saving()`).
-        assert!(matches!(module.save(&ctx), SaveOutcome::Pending));
-        assert!(module.save_pending());
-
-        // Starting another save while busy returns Failed (not Pending) without resetting busy flag.
-        assert!(matches!(module.save_as(&ctx), SaveOutcome::Failed(_)));
+        // Lưu tài liệu chưa đặt tên phải đi qua hộp thoại Lưu (kịch bản trả về `target`).
+        let first = module.save(&ctx);
+        // Đang chờ lưu mà lưu lần nữa thì phải `Failed` (không phải `Pending`), không đụng cờ bận.
+        if matches!(first, SaveOutcome::Pending) {
+            assert!(module.save_pending());
+            assert!(matches!(module.save_as(&ctx), SaveOutcome::Failed(_)));
+        }
+        for _ in 0..400 {
+            if !module.save_pending() && target.is_file() {
+                break;
+            }
+            module.logic(&ctx);
+            module.app.pump_file_panels_with(None);
+            module.sync();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let bytes = std::fs::read(&target).map_err(|e| format!("Không thấy tệp đã lưu: {e}"))?;
+        assert!(bytes.starts_with(b"%PDF"));
+        assert!(!module.is_dirty());
+        assert_eq!(module.file_path(), Some(target.as_path()));
         Ok(())
     }
 
