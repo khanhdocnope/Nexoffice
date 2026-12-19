@@ -1,4 +1,4 @@
-; Bộ cài đặt NSIS (Unicode, MUI2, per-user HKCU — không cần quyền Admin) cho NexOffice.
+﻿; Bộ cài đặt NSIS (Unicode, MUI2, per-user HKCU — không cần quyền Admin) cho NexOffice.
 ; Chạy từ thư mục gốc repo:
 ;   makensis /DVERSION=0.1.0 /DSTAGE_DIR=target\release packaging\windows\nexoffice.nsi
 
@@ -68,12 +68,12 @@ LangString SecStartMenuDesc ${LANG_ENGLISH} "Adds NexOffice to the Windows Start
 LangString SecStartMenuDesc ${LANG_VIETNAMESE} "Tạo lối tắt NexOffice trong Start Menu."
 
 LangString SecDesktopName ${LANG_ENGLISH} "Desktop shortcut"
-LangString SecDesktopName ${LANG_VIETNAMESE} "Lối tắt màn hình chính (Desktop)"
+LangString SecDesktopName ${LANG_VIETNAMESE} "Lối tắt Desktop"
 LangString SecDesktopDesc ${LANG_ENGLISH} "Creates a NexOffice shortcut on your Desktop."
 LangString SecDesktopDesc ${LANG_VIETNAMESE} "Tạo biểu tượng NexOffice trên Desktop."
 
 LangString SecOpenWithName ${LANG_ENGLISH} "Register 'Open with' in File Explorer"
-LangString SecOpenWithName ${LANG_VIETNAMESE} "Đăng ký menu 'Mở bằng / Open with' (File Explorer)"
+LangString SecOpenWithName ${LANG_VIETNAMESE} "Menu 'Open with' (Explorer)"
 LangString SecOpenWithDesc ${LANG_ENGLISH} "Adds NexOffice to the right-click Open with menu for Word, Excel, PowerPoint and PDF files (HKCU, no Admin needed)."
 LangString SecOpenWithDesc ${LANG_VIETNAMESE} "Hiện NexOffice khi chuột phải tệp Word, Excel, PowerPoint, PDF › Open with (HKCU, không cần quyền Admin)."
 

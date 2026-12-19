@@ -52,43 +52,49 @@ codegen-units = 16
 # ==============================================================================
 [patch.crates-io]
 # 1. craft-libs vendored crates (WordCraft 0.21.0 rev)
-krilla = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-hayro = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-linesweeper = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+krilla = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+hayro = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+hayro-interpret = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+hayro-syntax = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+hayro-jbig2 = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+hayro-cmap = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+hayro-postscript = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+linesweeper = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
 
 # 2. egui fork family (rev tương ứng với craft-libs 823197fcff9e)
-ecolor = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-emath = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-epaint = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui-winit = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_glow = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_extras = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-eframe = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+ecolor = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+emath = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+epaint = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+epaint_default_fonts = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui-winit = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui-wgpu = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_glow = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_extras = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_kittest = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_system_font_provider = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+eframe = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_demo_lib = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_inspection = { git = "https://github.com/datanur/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
 
 # 3. winit fork (rev của WordCraft 0.21.0)
-winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
+winit = { git = "https://github.com/datanur/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
 
 # 4. PdfCraft vendored crates (chỉ ảnh hưởng nhánh semver 0.45.0 / 0.0.8, không đè vello 0.2.0)
 lopdf = { path = "upstream/pdf/vendor/lopdf" }
 vello_common = { path = "upstream/pdf/vendor/vello_common" }
 vello_cpu = { path = "upstream/pdf/vendor/vello_cpu" }
 
-# 5. winprint.rs đã thống nhất sẵn qua craft-libs rev 823197fcff9e (T2.4); không cần [patch] trùng nguồn
-# [patch."https://github.com/storytold/winprint.rs"]
-# winprint = { git = "https://github.com/storytold/winprint.rs", rev = "96e4a323c54622a05e907c27cb90feb36fb380c7" }
-# craft-winprint-gdi = { git = "https://github.com/storytold/winprint.rs", rev = "64e7afd4d1483512385012c340ecaaaf0f3beb7f" }
+# 5. Chuyển hướng phụ thuộc git bắc cầu bên trong datanur/libs về mirror datanur/* (giữ nguyên rev khóa)
+[patch."https://github.com/storytold/winprint.rs"]
+winprint = { git = "https://github.com/datanur/winprint.rs", rev = "96e4a323c54622a05e907c27cb90feb36fb380c7" }
+craft-winprint-gdi = { git = "https://github.com/datanur/winprint.rs", rev = "64e7afd4d1483512385012c340ecaaaf0f3beb7f" }
+
+[patch."https://github.com/storytold/harfbuzz.git"]
+harfbuzz-subset-sys = { git = "https://github.com/datanur/harfbuzz.git", rev = "f32ed1e548eaa8852bff47e49a90629a013a2faa" }
+
+[patch."https://github.com/storytold/craft-ai-integrations"]
+craft-ai-agents = { git = "https://github.com/datanur/integrations", rev = "d94a3593adcff504eaaad9e5aee4c84fd2f07a72" }
 
 [workspace.dependencies]
 aes = "0.9"
@@ -98,66 +104,66 @@ brotli-decompressor = "5"
 cfb = "0.15"
 chardetng = "1"
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
-craft = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-audio = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", default-features = false, features = ["opus-decode"] }
-craft-automation = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-behavior = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-cfb = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-cms = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-codepage = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-control = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-csv = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-deckcraft-format = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-doc-binary = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-docpath = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-docx = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-drawingml = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-flow = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-font-catalog = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-font-store = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-fonts-build = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-gridcraft-format = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-host = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-html = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["flow"] }
-craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-image-codecs = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-jpeg = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-jsonrpc = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-keymap = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-latex = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-markdown = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-math = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-mcp-server = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-media = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", default-features = false }
-craft-menu = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-metafile = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-mime = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["detect"] }
-craft-nightly = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-odf = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["text"] }
-craft-ods = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-offcrypto = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-opc = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0", features = ["write", "write-simple-text", "cos", "crypt", "filters", "fonts"] }
-craft-pptx = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-prc = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-print = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", features = ["ui"] }
-craft-quit = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["doc"] }
-craft-sheet = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-ssip = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-stream-codecs = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-theme = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
-craft-tiff = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-ui = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-ui-test-kit = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-update = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["ui"] }
-craft-video = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", default-features = false, features = ["h264-decode", "hevc-decode", "vp9-decode", "av1-decode", "threads"] }
-craft-window = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", default-features = false, features = ["ui"] }
-craft-wordmodel = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
-craft-xls = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-xlsx = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-xml = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
-craft-zip = { git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-audio = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", default-features = false, features = ["opus-decode"] }
+craft-automation = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-behavior = { version = "0.1.0", git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-cfb = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-cms = { git = "https://github.com/datanur/libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-codepage = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-control = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-csv = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-deckcraft-format = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-doc-binary = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-docpath = { version = "0.1.0", git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-docx = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-drawingml = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-flow = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-font-catalog = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-font-store = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-fonts-build = { version = "0.1.0", git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-gridcraft-format = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-host = { version = "0.1.0", git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-html = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["flow"] }
+craft-i18n = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-image-codecs = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-jpeg = { git = "https://github.com/datanur/libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-jsonrpc = { git = "https://github.com/datanur/libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-keymap = { version = "0.1.0", git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-latex = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-markdown = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-math = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-mcp-server = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-media = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", default-features = false }
+craft-menu = { git = "https://github.com/datanur/libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-metafile = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-mime = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["detect"] }
+craft-nightly = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-odf = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["text"] }
+craft-ods = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-offcrypto = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-opc = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-pdf = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0", features = ["write", "write-simple-text", "cos", "crypt", "filters", "fonts"] }
+craft-pptx = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-prc = { git = "https://github.com/datanur/libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-print = { version = "0.1.0", git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", features = ["ui"] }
+craft-quit = { git = "https://github.com/datanur/libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-rtf = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["doc"] }
+craft-sheet = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-ssip = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-stream-codecs = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-theme = { version = "0.1.0", git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+craft-tiff = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-ui = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-ui-test-kit = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-update = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", features = ["ui"] }
+craft-video = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0", default-features = false, features = ["h264-decode", "hevc-decode", "vp9-decode", "av1-decode", "threads"] }
+craft-window = { version = "0.1.0", git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", default-features = false, features = ["ui"] }
+craft-wordmodel = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+craft-xls = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-xlsx = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-xml = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "0.1.0" }
+craft-zip = { git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
 deckcraft-anim = { path = "upstream/powerpoint/crates/anim" }
 deckcraft-color = { path = "upstream/powerpoint/crates/color" }
 deckcraft-engine = { path = "upstream/powerpoint/crates/engine" }
@@ -235,7 +241,7 @@ pdfcraft-optimize = { path = "upstream/pdf/crates/optimize", version = "0.23.1" 
 pdfcraft-oracle = { path = "upstream/pdf/crates/oracle", version = "0.23.1" }
 pdfcraft-organize = { path = "upstream/pdf/crates/organize", version = "0.23.1" }
 pdfcraft-platform = { path = "upstream/pdf/crates/platform", version = "0.23.1" }
-pdfcraft-prc = { package = "craft-prc", git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
+pdfcraft-prc = { package = "craft-prc", git = "https://github.com/datanur/libs", version = "0.1.0", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84" }
 pdfcraft-prc-render = { path = "upstream/pdf/crates/prc-render", version = "0.23.1" }
 pdfcraft-preflight = { path = "upstream/pdf/crates/preflight", version = "0.23.1" }
 pdfcraft-print = { path = "upstream/pdf/crates/print", version = "0.23.1" }
@@ -283,7 +289,7 @@ wordcraft-geom = { path = "upstream/word/crates/geom" }
 wordcraft-layout = { path = "upstream/word/crates/layout" }
 wordcraft-mcp = { path = "upstream/word/crates/mcp" }
 wordcraft-pdf = { path = "upstream/word/crates/pdf" }
-wordcraft-proof = { package = "craft-proof", git = "https://github.com/storytold/craft-libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
+wordcraft-proof = { package = "craft-proof", git = "https://github.com/datanur/libs", rev = "823197fcff9ec689f6e09abca9d6976f64f06f84", version = "=0.1.0" }
 wordcraft-render = { path = "upstream/word/crates/render" }
 wordcraft-ui-egui = { path = "upstream/word/crates/ui-egui" }
 wordcraft-validate = { path = "upstream/word/crates/validate" }

@@ -4,9 +4,9 @@ import sys
 from collections import defaultdict
 
 PINNED_REVS = {
-    "github.com/storytold/craft-libs": "823197fcff9ec689f6e09abca9d6976f64f06f84",
-    "github.com/storytold/egui": "dab3e05b3ee4636814834c5d846e12ebcf133dc6",
-    "github.com/storytold/winit": "60d49bec0ab21a0f085dd0f89587771d42fdeda4",
+    "github.com/datanur/libs": "823197fcff9ec689f6e09abca9d6976f64f06f84",
+    "github.com/datanur/egui": "dab3e05b3ee4636814834c5d846e12ebcf133dc6",
+    "github.com/datanur/winit": "60d49bec0ab21a0f085dd0f89587771d42fdeda4",
 }
 
 def parse_lockfile(path):
