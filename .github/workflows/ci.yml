@@ -62,10 +62,34 @@ jobs:
           Write-Host "OK: craft-update is excluded from nexoffice"
       - name: Cargo check nexoffice (offline features)
         run: cargo check -p nexoffice -p nexoffice-cli --locked
-      - name: Run NexOffice tests
-        run: cargo test -p nexoffice-host -p nexoffice-mod-sheet -p nexoffice-mod-word -p nexoffice-mod-deck -p nexoffice-mod-pdf -p nexoffice-cli --locked
 
-  # Build chạy SONG SONG với `windows-check` (không `needs`, không chạy test) để có bản app sớm.
+  # Test tách khỏi job check/build: build + test chung một job từng làm test bị treo.
+  # Hai bước riêng (biên dịch test / chạy test) để biết treo ở đâu; mỗi bước có timeout.
+  windows-test:
+    name: Windows MSVC Tests
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.95"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-test
+      - name: Build tests (no run)
+        timeout-minutes: 90
+        run: cargo test --no-run --locked -p nexoffice-host -p nexoffice-mod-sheet -p nexoffice-mod-word -p nexoffice-mod-deck -p nexoffice-mod-pdf -p nexoffice-cli
+      - name: Run tests
+        timeout-minutes: 75
+        run: cargo test --locked --no-fail-fast -p nexoffice-host -p nexoffice-mod-sheet -p nexoffice-mod-word -p nexoffice-mod-deck -p nexoffice-mod-pdf -p nexoffice-cli
+
+  # Build chạy SONG SONG với `windows-check` và `windows-test` (không `needs`, không chạy test) để có bản app sớm.
   build-nexoffice:
     name: Build nexoffice.exe (song song, khong test)
     runs-on: windows-latest

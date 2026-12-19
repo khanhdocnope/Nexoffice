@@ -194,6 +194,13 @@ impl PdfModule {
         self.path = opened.or_else(|| self.requested.clone());
     }
 
+    /// Đang có một lần lưu chờ (hộp thoại chọn tệp / ghi nền): từ chối lần lưu mới, giữ nguyên cờ bận.
+    fn busy_saving_outcome(&self) -> Option<SaveOutcome> {
+        self.app
+            .is_busy_saving()
+            .then(|| SaveOutcome::Failed("Đang có thao tác lưu khác, vui lòng chờ".to_string()))
+    }
+
     fn map_save_result(&mut self, written: bool) -> SaveOutcome {
         self.sync();
         if written {
@@ -228,11 +235,17 @@ impl NexDocumentModule for PdfModule {
         nexoffice_host::with_parent_frame(|frame| self.app.embedded_ui_with_frame(ui, frame));
     }
     fn save(&mut self, ctx: &egui::Context) -> SaveOutcome {
+        if let Some(busy) = self.busy_saving_outcome() {
+            return busy;
+        }
         let written = self.app.save_active(ctx, SaveTarget::InPlace);
         nexoffice_host::with_parent_frame(|frame| self.app.pump_file_panels_with(frame));
         self.map_save_result(written)
     }
     fn save_as(&mut self, ctx: &egui::Context) -> SaveOutcome {
+        if let Some(busy) = self.busy_saving_outcome() {
+            return busy;
+        }
         let written = self.app.save_active(ctx, SaveTarget::As);
         nexoffice_host::with_parent_frame(|frame| self.app.pump_file_panels_with(frame));
         self.map_save_result(written)
