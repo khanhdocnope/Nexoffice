@@ -888,6 +888,7 @@ impl NexHostState {
             let mut open_recent: Option<PathBuf> = None;
             let mut remove_recent: Vec<PathBuf> = Vec::new();
             let mut clear_recent = false;
+            let mut next_home_view: Option<HomeViewPref> = None;
             let mut next_lang: Option<HostLanguage> = None;
             let mut next_theme: Option<HostTheme> = None;
             let mut open_settings_modal = false;
@@ -1287,6 +1288,9 @@ impl NexHostState {
                         if home_actions.open_settings {
                             open_settings_modal = true;
                         }
+                        if let Some(view) = home_actions.view_mode_changed {
+                            next_home_view = Some(view);
+                        }
                     } else if let Some(tab) = self.tabs.get_mut(self.active_index) {
                         tab.module.set_parent_frame(frame);
                         // Phân vùng egui::Id theo TabId để tránh đụng Id giữa các module
@@ -1351,6 +1355,12 @@ impl NexHostState {
             }
             if clear_recent {
                 self.clear_recent_files();
+            }
+            if let Some(view) = next_home_view {
+                self.settings.home_view = view;
+                if let Some(ref data_dir) = self.data_dir {
+                    let _ = persistence::save_settings_to(data_dir, &self.settings);
+                }
             }
             self.show_settings_modal(&ctx, frame);
             self.show_close_prompt(&ctx);

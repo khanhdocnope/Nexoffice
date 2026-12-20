@@ -278,6 +278,7 @@ pub(crate) struct HomeActions {
     pub remove_recent: Vec<PathBuf>,
     pub clear_recent: bool,
     pub open_settings: bool,
+    pub view_mode_changed: Option<HomeViewPref>,
 }
 
 #[derive(Default)]
@@ -785,7 +786,14 @@ pub(crate) fn render_home_view(
                 filter_segmented_bar(ui, &pal, &mut state.filter, is_en);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
+                    let prev_view = state.view_mode;
                     view_mode_toggle(ui, &pal, &mut state.view_mode, is_en);
+                    if state.view_mode != prev_view {
+                        actions.view_mode_changed = Some(match state.view_mode {
+                            HomeViewMode::Grid => HomeViewPref::Grid,
+                            HomeViewMode::List => HomeViewPref::List,
+                        });
+                    }
                     if is_recent_view && !entries.is_empty() {
                         let danger_fg = if pal.dark {
                             Color32::from_rgb(0xF8, 0x71, 0x71)
