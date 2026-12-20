@@ -1,7 +1,7 @@
 //! Màn hình Home Hub 2 cột của NexOffice: thanh bên (Gần đây + Thư mục ghim),
 //! 4 thẻ tạo nhanh tài liệu, bộ lọc loại tệp, tìm kiếm và lưới/danh sách xem trước.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -87,6 +87,8 @@ pub(crate) struct HomeState {
     pub search: String,
     pub filter: HomeFilter,
     pub view_mode: HomeViewMode,
+    pub select_mode: bool,
+    pub selected_recent: HashSet<PathBuf>,
     cached_folder: Option<(PathBuf, Instant, Vec<HomeEntry>)>,
     thumb_provider: Option<ThumbnailProviderFn>,
     thumb_worker: Option<ThumbWorker>,
@@ -106,6 +108,8 @@ impl Default for HomeState {
             search: String::new(),
             filter: HomeFilter::All,
             view_mode: HomeViewMode::Grid,
+            select_mode: false,
+            selected_recent: HashSet::new(),
             cached_folder: None,
             thumb_provider: None,
             thumb_worker: None,
@@ -234,6 +238,15 @@ pub(crate) struct HomeActions {
     pub open_picker: bool,
     pub new_kind: Option<ModuleKind>,
     pub add_folder: bool,
+    pub remove_recent: Vec<PathBuf>,
+    pub clear_recent: bool,
+}
+
+#[derive(Default)]
+struct CardAction {
+    open: bool,
+    remove: bool,
+    toggle_select: bool,
 }
 
 /// Tìm thư mục Documents mặc định của hệ điều hành nếu tồn tại.
@@ -664,24 +677,122 @@ pub(crate) fn render_home_view(
 
             ui.add_space(18.0);
 
-            // 3. Hàng bộ lọc loại tệp + chuyển đổi Grid/List
+            // 3. Hàng bộ lọc loại tệp + xóa lịch sử gần đây (lẻ/hàng loạt) + chuyển đổi Grid/List
+            let is_recent_view = active_folder_idx.is_none();
+            if !is_recent_view && state.select_mode {
+                state.select_mode = false;
+                state.selected_recent.clear();
+            }
+            let filtered = filter_entries(&entries, &state.search, state.filter);
             ui.horizontal(|ui| {
                 filter_segmented_bar(ui, &pal, &mut state.filter, is_en);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
+                    ui.spacing_mut().item_spacing.x = 8.0;
                     view_mode_toggle(ui, &pal, &mut state.view_mode, is_en);
-                    ui.label(
-                        egui::RichText::new(txt("Sửa gần đây", "Last modified"))
-                            .size(12.5)
-                            .color(pal.text_muted),
-                    );
+                    if is_recent_view && !entries.is_empty() {
+                        let danger_fg = if pal.dark {
+                            Color32::from_rgb(0xF8, 0x71, 0x71)
+                        } else {
+                            Color32::from_rgb(0xB9, 0x1C, 0x1C)
+                        };
+                        let danger_border = if pal.dark {
+                            Color32::from_rgb(0x7F, 0x1D, 0x1D)
+                        } else {
+                            Color32::from_rgb(0xF5, 0xC2, 0xC2)
+                        };
+                        if state.select_mode {
+                            if compact_action_btn(
+                                ui,
+                                &pal,
+                                txt("Hủy", "Cancel"),
+                                pal.text,
+                                pal.border,
+                                true,
+                            ) {
+                                state.select_mode = false;
+                                state.selected_recent.clear();
+                            }
+                            let selected_count = state.selected_recent.len();
+                            let del_label = if is_en {
+                                format!("Remove ({selected_count})")
+                            } else {
+                                format!("Xóa ({selected_count})")
+                            };
+                            if compact_action_btn(
+                                ui,
+                                &pal,
+                                &del_label,
+                                danger_fg,
+                                danger_border,
+                                selected_count > 0,
+                            ) {
+                                actions.remove_recent = state.selected_recent.drain().collect();
+                                state.select_mode = false;
+                            }
+                            let all_selected = !filtered.is_empty()
+                                && filtered
+                                    .iter()
+                                    .all(|e| state.selected_recent.contains(&e.path));
+                            let sel_all_lbl = if all_selected {
+                                txt("Bỏ chọn hết", "Deselect all")
+                            } else {
+                                txt("Chọn tất cả", "Select all")
+                            };
+                            if compact_action_btn(
+                                ui,
+                                &pal,
+                                sel_all_lbl,
+                                pal.text_strong,
+                                pal.border,
+                                !filtered.is_empty(),
+                            ) {
+                                if all_selected {
+                                    for e in &filtered {
+                                        state.selected_recent.remove(&e.path);
+                                    }
+                                } else {
+                                    for e in &filtered {
+                                        state.selected_recent.insert(e.path.clone());
+                                    }
+                                }
+                            }
+                        } else {
+                            if compact_action_btn(
+                                ui,
+                                &pal,
+                                txt("Xóa tất cả", "Clear all"),
+                                danger_fg,
+                                danger_border,
+                                true,
+                            ) {
+                                actions.clear_recent = true;
+                                state.selected_recent.clear();
+                            }
+                            if compact_action_btn(
+                                ui,
+                                &pal,
+                                txt("Chọn nhiều", "Select"),
+                                pal.text_strong,
+                                pal.border,
+                                true,
+                            ) {
+                                state.select_mode = true;
+                                state.selected_recent.clear();
+                            }
+                        }
+                    } else {
+                        ui.label(
+                            egui::RichText::new(txt("Sửa gần đây", "Last modified"))
+                                .size(12.5)
+                                .color(pal.text_muted),
+                        );
+                    }
                 });
             });
 
             ui.add_space(16.0);
 
             // 4. Lưới hoặc danh sách tài liệu
-            let filtered = filter_entries(&entries, &state.search, state.filter);
             egui::ScrollArea::vertical()
                 .id_salt("nexoffice_home_docs_scroll")
                 .auto_shrink([false, false])
@@ -732,14 +843,29 @@ pub(crate) fn render_home_view(
                                         } else {
                                             None
                                         };
-                                        if document_grid_card(
+                                        let is_selected =
+                                            state.selected_recent.contains(&entry.path);
+                                        let card_act = document_grid_card(
                                             ui,
                                             &pal,
                                             entry,
                                             thumb.as_ref(),
                                             col_w,
                                             is_en,
-                                        ) {
+                                            is_recent_view,
+                                            state.select_mode,
+                                            is_selected,
+                                        );
+                                        if card_act.remove {
+                                            state.selected_recent.remove(&entry.path);
+                                            actions.remove_recent.push(entry.path.clone());
+                                        } else if card_act.toggle_select {
+                                            if is_selected {
+                                                state.selected_recent.remove(&entry.path);
+                                            } else {
+                                                state.selected_recent.insert(entry.path.clone());
+                                            }
+                                        } else if card_act.open {
                                             actions.open_path = Some(entry.path.clone());
                                         }
                                     }
@@ -750,7 +876,27 @@ pub(crate) fn render_home_view(
                         HomeViewMode::List => {
                             let row_w = ui.available_width();
                             for entry in filtered {
-                                if document_list_row(ui, &pal, entry, row_w, is_en) {
+                                let is_selected = state.selected_recent.contains(&entry.path);
+                                let row_act = document_list_row(
+                                    ui,
+                                    &pal,
+                                    entry,
+                                    row_w,
+                                    is_en,
+                                    is_recent_view,
+                                    state.select_mode,
+                                    is_selected,
+                                );
+                                if row_act.remove {
+                                    state.selected_recent.remove(&entry.path);
+                                    actions.remove_recent.push(entry.path.clone());
+                                } else if row_act.toggle_select {
+                                    if is_selected {
+                                        state.selected_recent.remove(&entry.path);
+                                    } else {
+                                        state.selected_recent.insert(entry.path.clone());
+                                    }
+                                } else if row_act.open {
                                     actions.open_path = Some(entry.path.clone());
                                 }
                                 ui.add_space(6.0);
@@ -1332,6 +1478,7 @@ pub(crate) fn paint_doc_icon(painter: &egui::Painter, rect: Rect, kind: ModuleKi
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn document_grid_card(
     ui: &mut egui::Ui,
     pal: &HomePalette,
@@ -1339,12 +1486,45 @@ fn document_grid_card(
     thumb: Option<&TextureHandle>,
     width: f32,
     is_en: bool,
-) -> bool {
+    allow_remove: bool,
+    select_mode: bool,
+    selected: bool,
+) -> CardAction {
+    let mut act = CardAction::default();
     let height = 186.0_f32;
     let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let close_rect = Rect::from_center_size(
+        pos2(rect.right() - 18.0, rect.top() + 18.0),
+        vec2(22.0, 22.0),
+    );
+    let pointer_in_card = resp.hovered()
+        || ui
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|p| rect.contains(p));
+    let mut close_hovered = false;
+    if allow_remove && !select_mode && pointer_in_card {
+        let close_resp = ui.interact(
+            close_rect,
+            ui.make_persistent_id(("nex_recent_grid_rm", &entry.path)),
+            Sense::click(),
+        );
+        close_hovered = close_resp.hovered();
+        if close_resp
+            .on_hover_text(if is_en {
+                "Remove from recent"
+            } else {
+                "Xóa khỏi Gần đây"
+            })
+            .clicked()
+        {
+            act.remove = true;
+        }
+    }
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        let stroke_color = if resp.hovered() {
+        let stroke_color = if selected {
+            pal.teal
+        } else if resp.hovered() || close_hovered {
             tab_strip::accent(entry.kind)
         } else {
             pal.border
@@ -1353,7 +1533,10 @@ fn document_grid_card(
             rect,
             CornerRadius::same(10),
             pal.card_bg,
-            Stroke::new(if resp.hovered() { 1.4 } else { 1.0 }, stroke_color),
+            Stroke::new(
+                if selected || resp.hovered() { 1.5 } else { 1.0 },
+                stroke_color,
+            ),
             egui::StrokeKind::Inside,
         );
 
@@ -1375,7 +1558,18 @@ fn document_grid_card(
             paint_mini_preview(painter, top_rect, entry.kind);
         }
 
-        // Vùng thông tin phía dưới kèm icon loại tệp nhỏ cạnh tên
+        if select_mode {
+            paint_checkbox(
+                painter,
+                Rect::from_min_size(rect.min + vec2(10.0, 10.0), vec2(18.0, 18.0)),
+                selected,
+                pal,
+            );
+        } else if allow_remove && pointer_in_card {
+            paint_remove_circle(painter, close_rect, close_hovered, pal.dark);
+        }
+
+        // Vùng thông tin phía dưới
         let bottom_rect = Rect::from_min_max(pos2(rect.left(), top_rect.bottom()), rect.max);
         let max_text_w = (bottom_rect.width() - 24.0).max(20.0);
         let mut name_job = egui::text::LayoutJob::simple_singleline(
@@ -1414,8 +1608,19 @@ fn document_grid_card(
             pal.text_muted,
         );
     }
-    resp.on_hover_text(entry.path.display().to_string())
-        .clicked()
+    if !act.remove
+        && !close_hovered
+        && resp
+            .on_hover_text(entry.path.display().to_string())
+            .clicked()
+    {
+        if select_mode {
+            act.toggle_select = true;
+        } else {
+            act.open = true;
+        }
+    }
+    act
 }
 
 fn paint_thumbnail_image(
@@ -1613,30 +1818,68 @@ fn paint_mini_preview(painter: &egui::Painter, area: Rect, kind: ModuleKind) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn document_list_row(
     ui: &mut egui::Ui,
     pal: &HomePalette,
     entry: &HomeEntry,
     width: f32,
     is_en: bool,
-) -> bool {
+    allow_remove: bool,
+    select_mode: bool,
+    selected: bool,
+) -> CardAction {
+    let mut act = CardAction::default();
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 44.0), Sense::click());
+    let rm_rect =
+        Rect::from_center_size(pos2(rect.right() - 20.0, rect.center().y), vec2(24.0, 24.0));
+    let mut rm_hovered = false;
+    if allow_remove && !select_mode {
+        let rm_resp = ui.interact(
+            rm_rect,
+            ui.make_persistent_id(("nex_recent_list_rm", &entry.path)),
+            Sense::click(),
+        );
+        rm_hovered = rm_resp.hovered();
+        if rm_resp
+            .on_hover_text(if is_en {
+                "Remove from recent"
+            } else {
+                "Xóa khỏi Gần đây"
+            })
+            .clicked()
+        {
+            act.remove = true;
+        }
+    }
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        let fill = if resp.hovered() {
+        let fill = if selected {
+            pal.teal_soft
+        } else if resp.hovered() || rm_hovered {
             pal.card_hover
         } else {
             pal.card_bg
         };
+        let border_col = if selected { pal.teal } else { pal.border };
         painter.rect(
             rect,
             CornerRadius::same(8),
             fill,
-            Stroke::new(1.0, pal.border),
+            Stroke::new(if selected { 1.3 } else { 1.0 }, border_col),
             egui::StrokeKind::Inside,
         );
-        let badge =
-            Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), vec2(18.0, 22.0));
+        let mut x = rect.left() + 14.0;
+        if select_mode {
+            paint_checkbox(
+                painter,
+                Rect::from_center_size(pos2(x + 8.0, rect.center().y), vec2(17.0, 17.0)),
+                selected,
+                pal,
+            );
+            x += 26.0;
+        }
+        let badge = Rect::from_center_size(pos2(x + 8.0, rect.center().y), vec2(18.0, 22.0));
         paint_doc_icon(painter, badge, entry.kind, true);
 
         let rel = format_relative_time(entry.modified, is_en);
@@ -1647,8 +1890,14 @@ fn document_list_row(
         };
         let meta_galley = painter.layout_no_wrap(meta, FontId::proportional(12.0), pal.text_muted);
 
+        let right_reserve = if allow_remove && !select_mode {
+            38.0
+        } else {
+            14.0
+        };
+        let meta_x = rect.right() - right_reserve - meta_galley.size().x;
         let name_x = badge.right() + 12.0;
-        let max_name_w = (rect.right() - 18.0 - meta_galley.size().x - name_x).max(40.0);
+        let max_name_w = (meta_x - 14.0 - name_x).max(40.0);
         let mut job = egui::text::LayoutJob::simple_singleline(
             entry.name.clone(),
             FontId::proportional(13.5),
@@ -1664,16 +1913,154 @@ fn document_list_row(
             pal.text_strong,
         );
         painter.galley(
-            pos2(
-                rect.right() - 14.0 - meta_galley.size().x,
-                rect.center().y - meta_galley.size().y / 2.0,
-            ),
+            pos2(meta_x, rect.center().y - meta_galley.size().y / 2.0),
             meta_galley,
             pal.text_muted,
         );
+        if allow_remove && !select_mode {
+            paint_remove_button(painter, rm_rect, rm_hovered, pal.dark, pal.text_muted);
+        }
     }
-    resp.on_hover_text(entry.path.display().to_string())
-        .clicked()
+    if !act.remove
+        && !rm_hovered
+        && resp
+            .on_hover_text(entry.path.display().to_string())
+            .clicked()
+    {
+        if select_mode {
+            act.toggle_select = true;
+        } else {
+            act.open = true;
+        }
+    }
+    act
+}
+
+fn compact_action_btn(
+    ui: &mut egui::Ui,
+    pal: &HomePalette,
+    label: &str,
+    fg: Color32,
+    border: Color32,
+    enabled: bool,
+) -> bool {
+    let text_color = if enabled { fg } else { pal.text_muted };
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), FontId::proportional(12.0), text_color);
+    let w = (galley.size().x + 18.0).max(52.0);
+    let (rect, resp) = ui.allocate_exact_size(
+        vec2(w, 28.0),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    if ui.is_rect_visible(rect) {
+        let fill = if enabled && resp.hovered() {
+            pal.card_hover
+        } else {
+            pal.card_bg
+        };
+        ui.painter().rect(
+            rect,
+            CornerRadius::same(7),
+            fill,
+            Stroke::new(1.0, if enabled { border } else { pal.border }),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().galley(
+            pos2(
+                rect.center().x - galley.size().x / 2.0,
+                rect.center().y - galley.size().y / 2.0,
+            ),
+            galley,
+            text_color,
+        );
+    }
+    enabled && resp.clicked()
+}
+
+fn paint_checkbox(painter: &egui::Painter, rect: Rect, checked: bool, pal: &HomePalette) {
+    let fill = if checked { pal.teal } else { pal.card_bg };
+    let stroke = if checked { pal.teal } else { pal.text_muted };
+    painter.rect(
+        rect,
+        CornerRadius::same(4),
+        fill,
+        Stroke::new(1.2, stroke),
+        egui::StrokeKind::Inside,
+    );
+    if checked {
+        let s = Stroke::new(1.8, Color32::WHITE);
+        let c = rect.center();
+        painter.line_segment([c + vec2(-3.8, 0.2), c + vec2(-1.0, 3.0)], s);
+        painter.line_segment([c + vec2(-1.0, 3.0), c + vec2(4.2, -3.0)], s);
+    }
+}
+
+fn paint_remove_button(
+    painter: &egui::Painter,
+    rect: Rect,
+    hovered: bool,
+    dark: bool,
+    muted: Color32,
+) {
+    let fg = if hovered {
+        if dark {
+            Color32::from_rgb(0xF8, 0x71, 0x71)
+        } else {
+            Color32::from_rgb(0xDC, 0x26, 0x26)
+        }
+    } else {
+        muted
+    };
+    if hovered {
+        let bg = if dark {
+            Color32::from_rgba_unmultiplied(0xF8, 0x71, 0x71, 38)
+        } else {
+            Color32::from_rgba_unmultiplied(0xDC, 0x26, 0x26, 26)
+        };
+        painter.rect_filled(rect, CornerRadius::same(6), bg);
+    }
+    let c = rect.center();
+    let d = 4.0;
+    let stroke = Stroke::new(1.4, fg);
+    painter.line_segment([c + vec2(-d, -d), c + vec2(d, d)], stroke);
+    painter.line_segment([c + vec2(d, -d), c + vec2(-d, d)], stroke);
+}
+
+fn paint_remove_circle(painter: &egui::Painter, rect: Rect, hovered: bool, dark: bool) {
+    let bg = if hovered {
+        if dark {
+            Color32::from_rgb(0xB9, 0x1C, 0x1C)
+        } else {
+            Color32::from_rgb(0xDC, 0x26, 0x26)
+        }
+    } else if dark {
+        Color32::from_rgba_unmultiplied(0x1E, 0x23, 0x2B, 220)
+    } else {
+        Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 235)
+    };
+    let fg = if hovered {
+        Color32::WHITE
+    } else if dark {
+        Color32::from_rgb(0xCB, 0xD5, 0xE1)
+    } else {
+        Color32::from_rgb(0x47, 0x55, 0x69)
+    };
+    painter.circle(
+        rect.center(),
+        rect.width() * 0.5,
+        bg,
+        Stroke::new(1.0, Color32::from_black_alpha(30)),
+    );
+    let c = rect.center();
+    let d = 3.5;
+    let s = Stroke::new(1.4, fg);
+    painter.line_segment([c + vec2(-d, -d), c + vec2(d, d)], s);
+    painter.line_segment([c + vec2(d, -d), c + vec2(-d, d)], s);
 }
 
 #[cfg(test)]

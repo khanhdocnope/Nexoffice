@@ -33,12 +33,13 @@
 ## Xem trước giao diện
 
 ### Màn hình Home Hub
-Giao diện 2 cột mặc định mở mục **Gần đây**, gồm thanh bên (Tệp gần đây & Thư mục ghim), 4 thẻ **Tạo file Word / Excel / PowerPoint / PDF** với icon vector sắc nét, ảnh xem trước trang 1 PDF chạy nền, ô tìm kiếm, bộ lọc loại tệp và chế độ xem Lưới / Danh sách.
+Giao diện 2 cột mặc định mở mục **Gần đây**, gồm thanh bên (Tệp gần đây & Thư mục ghim), 4 thẻ **Tạo file Word / Excel / PowerPoint / PDF** với icon vector sắc nét, ảnh xem trước trang 1 PDF chạy nền, ô tìm kiếm, bộ lọc loại tệp, xóa lịch sử lẻ (`×`) / **Chọn nhiều** / **Xóa tất cả**, và chế độ xem Lưới / Danh sách.
 
 ![NexOffice Home Hub](docs/images/home-hub.png)
+![NexOffice Home Hub List Dark](docs/images/home-list-dark.png)
 
 ### Cửa sổ Cài đặt nổi (Sáng & Tối)
-Modal Cài đặt chi tiết dạng nổi (`Ctrl+,`) có thanh tìm kiếm danh mục bên trái, tùy chọn giao diện **Theo hệ thống / Sáng / Tối**, chọn phông chữ & cỡ chữ tiếng Việt ngoài app, mặc định Trang chủ, đăng ký **Open with** trên Windows Explorer (`HKCU`) và quản lý mô hình OCR.
+Modal Cài đặt chi tiết dạng nổi (`Ctrl+,`) có thanh tìm kiếm danh mục bên trái, tùy chọn giao diện **Theo hệ thống / Sáng / Tối**, đồng bộ màu sắc bên trong các app con (**Đồng bộ / Sáng / Tối / Riêng**), chọn phông chữ & cỡ chữ tiếng Việt ngoài app, mặc định Trang chủ, đăng ký **Open with** trên Windows Explorer (`HKCU`) và quản lý mô hình OCR.
 
 ![NexOffice Settings Light](docs/images/settings-light.png)
 ![NexOffice Settings Dark](docs/images/settings-dark.png)
@@ -81,7 +82,7 @@ nexoffice/
 │   ├── excel/               # Engine & UI cho Excel
 │   ├── powerpoint/          # Engine & UI cho PowerPoint
 │   └── pdf/                 # Engine, OCR & UI cho PDF
-├── patches/                 # Tài liệu các bản vá thích nghi của NexOffice (001–008)
+├── patches/                 # Tài liệu các bản vá thích nghi của NexOffice (001–009)
 ├── packaging/windows/       # Bộ cài NSIS song ngữ per-user (nexoffice.nsi)
 └── assets/app-icon/         # Bộ icon PNG & Windows .ico đa kích thước của NexOffice
 ```

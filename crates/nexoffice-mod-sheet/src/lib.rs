@@ -294,6 +294,23 @@ impl NexDocumentModule for SheetModule {
         self.app.ui.language = lang;
         prefs::save_prefs(&self.app);
     }
+    fn set_theme(&mut self, pref: &str, dark: bool) {
+        match pref {
+            "system" => {
+                self.app.ui.system_theme = true;
+                self.app.ui.dark = dark;
+            }
+            "dark" => {
+                self.app.ui.system_theme = false;
+                self.app.ui.dark = true;
+            }
+            "light" => {
+                self.app.ui.system_theme = false;
+                self.app.ui.dark = false;
+            }
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ use egui::{
 
 use crate::persistence::{
     HomeStart, HomeViewPref, HostLanguage, HostSettings, HostTheme, HostUiFont, HostUiScale,
+    ModuleThemePref,
 };
 use crate::{OcrInstallAction, fonts};
 
@@ -579,6 +580,35 @@ fn render_appearance_tab(
         setting_row(
             ui,
             pal,
+            txt("Màu sắc bên trong các app con", "Inner document apps theme"),
+            txt(
+                "Đồng bộ Word/Excel/PowerPoint/PDF với vỏ ngoài, cố định Sáng/Tối, hoặc để từng app tự chỉnh.",
+                "Sync Word/Excel/PowerPoint/PDF with shell, force Light/Dark, or customize per app.",
+            ),
+            |ui| {
+                if let Some(val) = segmented_choice(
+                    ui,
+                    pal,
+                    settings.module_theme,
+                    &[
+                        (ModuleThemePref::SyncHost, txt("Đồng bộ", "Sync")),
+                        (ModuleThemePref::Light, txt("Sáng", "Light")),
+                        (ModuleThemePref::Dark, txt("Tối", "Dark")),
+                        (ModuleThemePref::Independent, txt("Riêng", "Custom")),
+                    ],
+                ) {
+                    settings.module_theme = val;
+                    *changed = true;
+                }
+            },
+        );
+    });
+
+    ui.add_space(16.0);
+    setting_card(ui, pal, |ui| {
+        setting_row(
+            ui,
+            pal,
             txt("Phông chữ giao diện", "UI font family"),
             txt(
                 "Áp dụng cho thanh tab, Trang chủ, menu và cài đặt.",
@@ -666,11 +696,13 @@ fn render_appearance_tab(
             pal,
             txt("Khôi phục giao diện mặc định", "Reset appearance defaults"),
             settings.theme != HostTheme::System
+                || settings.module_theme != ModuleThemePref::SyncHost
                 || settings.ui_font != HostUiFont::Inter
                 || settings.ui_scale != HostUiScale::Normal,
             false,
         ) {
             settings.theme = HostTheme::System;
+            settings.module_theme = ModuleThemePref::SyncHost;
             settings.ui_font = HostUiFont::Inter;
             settings.ui_scale = HostUiScale::Normal;
             *changed = true;

@@ -11,7 +11,7 @@ use std::ptr::NonNull;
 pub use home_view::ThumbnailProviderFn;
 pub use persistence::{
     HomeStart, HomeViewPref, HostLanguage, HostSettings, HostTheme, HostUiFont, HostUiScale,
-    SessionSnapshot, default_data_dir,
+    ModuleThemePref, SessionSnapshot, default_data_dir,
 };
 pub use settings_modal::ShellIntegration;
 
@@ -177,6 +177,8 @@ pub trait NexDocumentModule {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, _raw: &mut egui::RawInput) {}
     /// Cập nhật ngôn ngữ giao diện (`"auto"`, `"en"`, `"vi"`).
     fn set_language(&mut self, _pref: &str) {}
+    /// Cập nhật chế độ màu Sáng/Tối (`pref`: `"system" | "light" | "dark"`, `dark`: màu đã phân giải).
+    fn set_theme(&mut self, _pref: &str, _dark: bool) {}
     fn request_close(&mut self) -> CloseDecision {
         if self.is_dirty() {
             CloseDecision::HoldForPrompt
@@ -252,7 +254,7 @@ pub struct NexHostState {
     /// Cấu hình toàn cục của NexOffice (`settings.json`).
     settings: HostSettings,
     /// Theo dõi theme đã áp lần gần nhất để tránh gửi lặp mỗi khung hình.
-    applied_theme: Option<HostTheme>,
+    applied_theme: Option<(HostTheme, ModuleThemePref, bool)>,
     /// Trạng thái cửa sổ Cài đặt chi tiết dạng nổi.
     settings_modal: settings_modal::SettingsModalState,
     /// Tích hợp menu Open with của Windows (tùy chọn, do tầng app cung cấp).
@@ -300,6 +302,11 @@ impl Default for NexHostState {
 impl NexHostState {
     pub fn open_tab(&mut self, mut module: Box<dyn NexDocumentModule>) -> TabId {
         module.set_language(self.settings.language.as_pref());
+        if let Some((_, _, dark)) = self.applied_theme
+            && let Some((pref, mod_dark)) = self.resolve_module_theme(dark)
+        {
+            module.set_theme(pref, mod_dark);
+        }
         if let Some(path) = module.file_path() {
             persistence::record_recent_path(&mut self.recent_files, path);
         }
@@ -378,6 +385,11 @@ impl NexHostState {
         }
     }
 
+    pub fn open_appearance_settings(&mut self) {
+        self.open_settings_modal();
+        self.settings_modal.tab = settings_modal::SettingsTab::Appearance;
+    }
+
     pub fn settings(&self) -> &HostSettings {
         &self.settings
     }
@@ -436,8 +448,23 @@ impl NexHostState {
         self.apply_settings(ctx, next);
     }
 
+    fn resolve_module_theme(&self, host_dark: bool) -> Option<(&'static str, bool)> {
+        match self.settings.module_theme {
+            ModuleThemePref::SyncHost => Some((self.settings.theme.as_pref(), host_dark)),
+            ModuleThemePref::Light => Some(("light", false)),
+            ModuleThemePref::Dark => Some(("dark", true)),
+            ModuleThemePref::Independent => None,
+        }
+    }
+
     fn sync_theme(&mut self, ctx: &egui::Context) {
-        if self.applied_theme == Some(self.settings.theme) {
+        let host_dark = match self.settings.theme {
+            HostTheme::Dark => true,
+            HostTheme::Light => false,
+            HostTheme::System => ctx.system_theme() == Some(egui::Theme::Dark),
+        };
+        let key = (self.settings.theme, self.settings.module_theme, host_dark);
+        if self.applied_theme == Some(key) {
             return;
         }
         match self.settings.theme {
@@ -453,11 +480,29 @@ impl NexHostState {
                 ctx.set_visuals_of(egui::Theme::Dark, egui::Visuals::dark());
             }
         }
-        self.applied_theme = Some(self.settings.theme);
+        if let Some((pref, mod_dark)) = self.resolve_module_theme(host_dark) {
+            for tab in &mut self.tabs {
+                tab.module.set_theme(pref, mod_dark);
+            }
+        }
+        self.applied_theme = Some(key);
     }
 
     pub fn recent_files(&self) -> &[PathBuf] {
         &self.recent_files
+    }
+
+    pub fn remove_recent_paths(&mut self, paths: &[PathBuf]) {
+        if paths.is_empty() {
+            return;
+        }
+        let prev = self.recent_files.len();
+        self.recent_files.retain(|p| !paths.contains(p));
+        if self.recent_files.len() != prev
+            && let Some(ref dir) = self.data_dir
+        {
+            let _ = persistence::save_recent_to(dir, &self.recent_files);
+        }
     }
 
     pub fn clear_recent_files(&mut self) {
@@ -821,6 +866,7 @@ impl NexHostState {
             let mut add_folder_clicked = false;
             let mut new_kind: Option<ModuleKind> = None;
             let mut open_recent: Option<PathBuf> = None;
+            let mut remove_recent: Vec<PathBuf> = Vec::new();
             let mut clear_recent = false;
             let mut next_lang: Option<HostLanguage> = None;
             let mut next_theme: Option<HostTheme> = None;
@@ -1166,6 +1212,12 @@ impl NexHostState {
                         if home_actions.add_folder {
                             add_folder_clicked = true;
                         }
+                        if !home_actions.remove_recent.is_empty() {
+                            remove_recent = home_actions.remove_recent;
+                        }
+                        if home_actions.clear_recent {
+                            clear_recent = true;
+                        }
                     } else if let Some(tab) = self.tabs.get_mut(self.active_index) {
                         tab.module.set_parent_frame(frame);
                         // Phân vùng egui::Id theo TabId để tránh đụng Id giữa các module
@@ -1209,6 +1261,9 @@ impl NexHostState {
             }
             if let Some(path) = open_recent {
                 self.open_path_or_notice(&ctx, &path);
+            }
+            if !remove_recent.is_empty() {
+                self.remove_recent_paths(&remove_recent);
             }
             if clear_recent {
                 self.clear_recent_files();
@@ -1747,6 +1802,7 @@ mod tests {
         let custom = HostSettings {
             language: HostLanguage::En,
             theme: HostTheme::Dark,
+            module_theme: ModuleThemePref::Light,
             ui_font: HostUiFont::SegoeUi,
             ui_scale: HostUiScale::Large,
             restore_session: false,
@@ -1755,8 +1811,15 @@ mod tests {
         };
         let encoded = persistence::encode_settings_json(&custom);
         assert_eq!(persistence::parse_settings_json(&encoded), Some(custom));
-        let default_host = NexHostState::default();
+        let mut default_host = NexHostState::default();
         assert_eq!(default_host.home.source, home_view::HomeSource::Recent);
+        default_host.recent_files = vec![
+            PathBuf::from("a.pdf"),
+            PathBuf::from("b.docx"),
+            PathBuf::from("c.xlsx"),
+        ];
+        default_host.remove_recent_paths(&[PathBuf::from("a.pdf"), PathBuf::from("c.xlsx")]);
+        assert_eq!(default_host.recent_files(), &[PathBuf::from("b.docx")]);
     }
 
     #[test]

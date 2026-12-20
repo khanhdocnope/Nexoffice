@@ -416,6 +416,17 @@ impl NexDocumentModule for WordModule {
     fn set_language(&mut self, pref: &str) {
         let _ = WordModule::set_language(self, pref);
     }
+
+    fn set_theme(&mut self, pref: &str, _dark: bool) {
+        let value = match pref {
+            "light" | "dark" | "system" => pref,
+            _ => "system",
+        };
+        let _ = self.app.run(
+            "ui.theme",
+            wordcraft_ui_egui::serde_json::json!({ "value": value }),
+        );
+    }
 }
 
 #[cfg(test)]

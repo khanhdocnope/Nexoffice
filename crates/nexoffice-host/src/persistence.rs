@@ -267,10 +267,41 @@ impl HomeViewPref {
     }
 }
 
+/// Chế độ màu cho vùng nội dung bên trong 4 app con (Word, Excel, PowerPoint, PDF).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ModuleThemePref {
+    #[default]
+    SyncHost,
+    Light,
+    Dark,
+    Independent,
+}
+
+impl ModuleThemePref {
+    pub fn as_pref(self) -> &'static str {
+        match self {
+            Self::SyncHost => "sync",
+            Self::Light => "light",
+            Self::Dark => "dark",
+            Self::Independent => "independent",
+        }
+    }
+
+    pub fn from_pref(pref: &str) -> Self {
+        match pref.trim().to_ascii_lowercase().as_str() {
+            "light" => Self::Light,
+            "dark" => Self::Dark,
+            "independent" | "custom" => Self::Independent,
+            _ => Self::SyncHost,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostSettings {
     pub language: HostLanguage,
     pub theme: HostTheme,
+    pub module_theme: ModuleThemePref,
     pub ui_font: HostUiFont,
     pub ui_scale: HostUiScale,
     pub restore_session: bool,
@@ -283,6 +314,7 @@ impl Default for HostSettings {
         Self {
             language: HostLanguage::Auto,
             theme: HostTheme::System,
+            module_theme: ModuleThemePref::SyncHost,
             ui_font: HostUiFont::Inter,
             ui_scale: HostUiScale::Normal,
             restore_session: true,
@@ -439,6 +471,8 @@ pub fn encode_settings_json(settings: &HostSettings) -> String {
     push_json_string(&mut out, settings.language.as_pref());
     out.push_str(",\n  \"theme\": ");
     push_json_string(&mut out, settings.theme.as_pref());
+    out.push_str(",\n  \"module_theme\": ");
+    push_json_string(&mut out, settings.module_theme.as_pref());
     out.push_str(",\n  \"ui_font\": ");
     push_json_string(&mut out, settings.ui_font.as_pref());
     out.push_str(",\n  \"ui_scale\": ");
@@ -550,6 +584,9 @@ pub fn parse_settings_json(input: &str) -> Option<HostSettings> {
             }
             "theme" => {
                 settings.theme = HostTheme::from_pref(&parser.parse_string()?);
+            }
+            "module_theme" => {
+                settings.module_theme = ModuleThemePref::from_pref(&parser.parse_string()?);
             }
             "ui_font" => {
                 settings.ui_font = HostUiFont::from_pref(&parser.parse_string()?);

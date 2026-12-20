@@ -174,8 +174,17 @@ fn main() -> eframe::Result {
                 s.theme = nexoffice_host::HostTheme::Light;
                 host.apply_settings(&cc.egui_ctx, s);
             }
+            if std::env::var_os("NEX_LIST").is_some() {
+                let mut s = host.settings().clone();
+                s.home_view = nexoffice_host::HomeViewPref::List;
+                host.apply_settings(&cc.egui_ctx, s);
+            }
             if std::env::var_os("NEX_SETTINGS").is_some() {
-                host.open_settings_modal();
+                if std::env::var("NEX_SETTINGS_TAB").as_deref() == Ok("appearance") {
+                    host.open_appearance_settings();
+                } else {
+                    host.open_settings_modal();
+                }
             }
             Ok(Box::new(Preview {
                 host,

@@ -290,6 +290,13 @@ impl NexDocumentModule for DeckModule {
     fn set_language(&mut self, pref: &str) {
         DeckModule::set_language(self, pref);
     }
+    fn set_theme(&mut self, _pref: &str, dark: bool) {
+        self.app.ui.brightness = if dark {
+            deckcraft_ui_egui::Brightness::Dark
+        } else {
+            deckcraft_ui_egui::Brightness::Light
+        };
+    }
 }
 
 #[cfg(test)]

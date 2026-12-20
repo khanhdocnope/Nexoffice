@@ -269,6 +269,9 @@ impl NexDocumentModule for PdfModule {
     fn set_language(&mut self, pref: &str) {
         PdfModule::set_language(self, pref);
     }
+    fn set_theme(&mut self, pref: &str, _dark: bool) {
+        self.app.set_theme_pref_for_host(pref);
+    }
 }
 
 #[cfg(test)]

@@ -33,12 +33,13 @@
 ## Preview
 
 ### Home Hub
-Two-column workspace launcher defaulting to **Recent**, featuring pinned folders, 4 quick-create document cards with vector icons (`W`, `X`, `P`, `PDF`), background PDF page-1 thumbnails, real-time search, format filter pills, and Grid / List modes.
+Two-column workspace launcher defaulting to **Recent**, featuring pinned folders, 4 quick-create document cards with vector icons (`W`, `X`, `P`, `PDF`), background PDF page-1 thumbnails, real-time search, format filter pills, single-item `×` / multi-select **Select** / **Clear all** history actions, and Grid / List modes.
 
 ![NexOffice Home Hub](docs/images/home-hub.png)
+![NexOffice Home Hub List Dark](docs/images/home-list-dark.png)
 
 ### Floating Settings Modal (Light & Dark)
-Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System / Light / Dark** themes, Vietnamese-ready UI font & scale picker, Home Hub defaults, Windows Explorer **Open with** registration (`HKCU`), and PDF OCR model management.
+Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System / Light / Dark** themes, inner module theme sync (**Sync / Light / Dark / Independent**), Vietnamese-ready UI font & scale picker, Home Hub defaults, Windows Explorer **Open with** registration (`HKCU`), and PDF OCR model management.
 
 ![NexOffice Settings Light](docs/images/settings-light.png)
 ![NexOffice Settings Dark](docs/images/settings-dark.png)
@@ -81,7 +82,7 @@ nexoffice/
 │   ├── excel/               # Spreadsheet engine & UI crates
 │   ├── powerpoint/          # Presentation engine & UI crates
 │   └── pdf/                 # PDF engine, OCR & UI crates
-├── patches/                 # Documented NexOffice adaptations (001–008)
+├── patches/                 # Documented NexOffice adaptations (001–009)
 ├── packaging/windows/       # Bilingual per-user NSIS installer (nexoffice.nsi)
 └── assets/app-icon/         # NexOffice PNG icon set & multi-size Windows .ico
 ```

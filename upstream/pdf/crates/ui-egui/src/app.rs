@@ -942,6 +942,16 @@ impl PdfCraftApp {
         self.save_settings();
     }
 
+    // nex: patch 009 — đồng bộ chế độ màu Sáng/Tối/Theo hệ thống từ host NexOffice.
+    pub fn set_theme_pref_for_host(&mut self, pref: &str) {
+        let mode = match pref.trim() {
+            "dark" => craft::theme::ModeChoice::Dark,
+            "light" => craft::theme::ModeChoice::Light,
+            _ => craft::theme::ModeChoice::System,
+        };
+        self.set_theme_preference(mode);
+    }
+
     /// The UI pass, with the window the native file panels belong to when there is one.
     fn ui_pass(&mut self, ui: &mut egui::Ui, frame: Option<&eframe::Frame>) {
         self.begin_ui();
