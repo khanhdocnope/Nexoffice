@@ -264,6 +264,8 @@ pub struct NexHostState {
     ocr_modal_open: bool,
     /// Bật chế độ cửa sổ không viền OS (tự vẽ nút `— □ ×`, vùng kéo & đổi kích thước).
     frameless: bool,
+    /// Hộp thoại thông báo khi tệp trong danh sách Gần đây đã bị xóa/đổi tên/di chuyển.
+    missing_file_modal: Option<PathBuf>,
 }
 
 impl Default for NexHostState {
@@ -298,6 +300,7 @@ impl Default for NexHostState {
             ocr_installer: None,
             ocr_modal_open: false,
             frameless: false,
+            missing_file_modal: None,
         }
     }
 }
@@ -610,7 +613,13 @@ impl NexHostState {
         match self.open_path(ctx, path) {
             Ok(id) => Some(id),
             Err(err) => {
-                self.notice = Some(err);
+                if !path.exists() && self.recent_files.iter().any(|p| p == path) {
+                    self.remove_recent_paths(&[path.to_path_buf()]);
+                    self.home.invalidate_thumbnail(path);
+                    self.missing_file_modal = Some(path.to_path_buf());
+                } else {
+                    self.notice = Some(err);
+                }
                 None
             }
         }
@@ -1328,6 +1337,7 @@ impl NexHostState {
             }
             self.show_settings_modal(&ctx, frame);
             self.show_close_prompt(&ctx);
+            self.show_missing_file_modal(&ctx);
             self.show_ocr_install_modal(&ctx, frame);
             if self.frameless && !ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
                 tab_strip::window_resize_handles(&ctx);
@@ -1469,6 +1479,149 @@ impl NexHostState {
         };
         let _ = persistence::save_recent_to(dir, &self.recent_files);
         let _ = persistence::save_session_to(dir, &self.session_snapshot());
+    }
+
+    fn show_missing_file_modal(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.missing_file_modal.clone() else {
+            return;
+        };
+        let mut close_modal = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let is_en = self.effective_language() == "en";
+        let dark = ctx.theme() == egui::Theme::Dark;
+        let name = path
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| path.display().to_string());
+        let (title_text, body_text, ok_lbl) = if is_en {
+            (
+                "File not found",
+                format!(
+                    "\"{name}\" could not be found (it may have been deleted, renamed, or moved). It has been removed from Recent."
+                ),
+                "OK",
+            )
+        } else {
+            (
+                "Không tìm thấy tệp",
+                format!(
+                    "\"{name}\" không còn ở vị trí cũ (có thể đã bị xóa, đổi tên hoặc di chuyển). Mục này đã được xóa khỏi danh sách Gần đây."
+                ),
+                "Đã hiểu",
+            )
+        };
+
+        let scrim_col = if dark {
+            egui::Color32::from_black_alpha(125)
+        } else {
+            egui::Color32::from_rgba_unmultiplied(0x18, 0x20, 0x24, 88)
+        };
+        let card_bg = if dark {
+            egui::Color32::from_rgb(0x25, 0x2A, 0x33)
+        } else {
+            egui::Color32::WHITE
+        };
+        let border_col = if dark {
+            egui::Color32::from_rgb(0x3D, 0x46, 0x54)
+        } else {
+            egui::Color32::from_rgb(0xD8, 0xDE, 0xDC)
+        };
+        let text_strong = if dark {
+            egui::Color32::from_rgb(0xE8, 0xEB, 0xF0)
+        } else {
+            egui::Color32::from_rgb(0x20, 0x27, 0x2A)
+        };
+        let text_muted = if dark {
+            egui::Color32::from_rgb(0xA5, 0xAD, 0xBA)
+        } else {
+            egui::Color32::from_rgb(0x5B, 0x67, 0x6B)
+        };
+        let teal = if dark {
+            egui::Color32::from_rgb(0x1E, 0x8A, 0x78)
+        } else {
+            egui::Color32::from_rgb(0x16, 0x86, 0x75)
+        };
+        let warn_bg = if dark {
+            egui::Color32::from_rgb(0x42, 0x35, 0x1A)
+        } else {
+            egui::Color32::from_rgb(0xFE, 0xF3, 0xC7)
+        };
+        let warn_fg = if dark {
+            egui::Color32::from_rgb(0xFB, 0xBF, 0x24)
+        } else {
+            egui::Color32::from_rgb(0xB4, 0x53, 0x09)
+        };
+
+        let screen = ctx.content_rect();
+        egui::Area::new(egui::Id::unique("nex_missing_file_scrim"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let (rect, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
+                ui.painter().rect_filled(rect, 0.0, scrim_col);
+                if resp.clicked() {
+                    close_modal = true;
+                }
+            });
+        egui::Area::new(egui::Id::unique("nex_missing_file_card"))
+            .order(egui::Order::Tooltip)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(card_bg)
+                    .stroke(egui::Stroke::new(1.0, border_col))
+                    .corner_radius(egui::CornerRadius::same(12))
+                    .shadow(egui::Shadow {
+                        offset: [0, 12],
+                        blur: 28,
+                        spread: 0,
+                        color: egui::Color32::from_black_alpha(if dark { 120 } else { 45 }),
+                    })
+                    .inner_margin(egui::Margin::same(22))
+                    .show(ui, |ui| {
+                        ui.set_width(376.0);
+                        ui.horizontal(|ui| {
+                            let (badge, _) = ui
+                                .allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::hover());
+                            ui.painter().circle_filled(badge.center(), 15.0, warn_bg);
+                            ui.painter().text(
+                                badge.center(),
+                                egui::Align2::CENTER_CENTER,
+                                "!",
+                                egui::FontId::proportional(18.0),
+                                warn_fg,
+                            );
+                            ui.add_space(6.0);
+                            ui.label(
+                                egui::RichText::new(title_text)
+                                    .size(16.5)
+                                    .strong()
+                                    .color(text_strong),
+                            );
+                        });
+                        ui.add_space(10.0);
+                        ui.label(egui::RichText::new(body_text).size(13.0).color(text_muted));
+                        ui.add_space(20.0);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let ok_btn = egui::Button::new(
+                                egui::RichText::new(ok_lbl)
+                                    .size(13.0)
+                                    .strong()
+                                    .color(egui::Color32::WHITE),
+                            )
+                            .fill(teal)
+                            .stroke(egui::Stroke::NONE)
+                            .corner_radius(egui::CornerRadius::same(7))
+                            .min_size(egui::vec2(86.0, 32.0));
+                            if ui.add(ok_btn).clicked() {
+                                close_modal = true;
+                            }
+                        });
+                    });
+            });
+        if close_modal {
+            self.missing_file_modal = None;
+        }
     }
 
     fn show_close_prompt(&mut self, ctx: &egui::Context) {

@@ -96,7 +96,7 @@ pub(crate) struct HomeState {
     logo_tex: Option<TextureHandle>,
     thumb_provider: Option<ThumbnailProviderFn>,
     thumb_worker: Option<ThumbWorker>,
-    thumbs: HashMap<PathBuf, ThumbState>,
+    thumbs: HashMap<PathBuf, (Option<SystemTime>, ThumbState)>,
 }
 
 impl Default for HomeState {
@@ -196,26 +196,42 @@ impl HomeState {
         true
     }
 
+    pub fn invalidate_thumbnail(&mut self, path: &Path) {
+        self.thumbs.remove(path);
+    }
+
     fn poll_thumbnails(&mut self, ctx: &egui::Context) {
         let Some(worker) = self.thumb_worker.as_ref() else {
             return;
         };
         while let Ok((path, maybe_img)) = worker.rx.try_recv() {
+            let mtime = std::fs::metadata(&path)
+                .ok()
+                .and_then(|m| m.modified().ok());
             match maybe_img {
                 Some(img) => {
                     let key = format!("nexoffice-thumb-{}", path.display());
                     let handle = ctx.load_texture(key, img, TextureOptions::LINEAR);
-                    self.thumbs.insert(path, ThumbState::Ready(handle));
+                    self.thumbs.insert(path, (mtime, ThumbState::Ready(handle)));
                 }
                 None => {
-                    self.thumbs.insert(path, ThumbState::Unavailable);
+                    self.thumbs.insert(path, (mtime, ThumbState::Unavailable));
                 }
             }
         }
     }
 
-    fn request_thumbnail(&mut self, ctx: &egui::Context, path: &Path) -> Option<&TextureHandle> {
-        if !self.thumbs.contains_key(path) {
+    fn request_thumbnail(
+        &mut self,
+        ctx: &egui::Context,
+        path: &Path,
+        modified: Option<SystemTime>,
+    ) -> Option<&TextureHandle> {
+        let needs_fetch = match self.thumbs.get(path) {
+            None => true,
+            Some((cached_mtime, _)) => *cached_mtime != modified,
+        };
+        if needs_fetch {
             if let Some(provider) = self.thumb_provider.clone() {
                 if self.thumb_worker.is_none() {
                     self.thumb_worker = Some(ThumbWorker::new(provider, ctx.clone()));
@@ -223,17 +239,18 @@ impl HomeState {
                 if let Some(worker) = self.thumb_worker.as_ref()
                     && worker.tx.send(path.to_path_buf()).is_ok()
                 {
-                    self.thumbs.insert(path.to_path_buf(), ThumbState::Pending);
+                    self.thumbs
+                        .insert(path.to_path_buf(), (modified, ThumbState::Pending));
                 } else {
                     self.thumbs
-                        .insert(path.to_path_buf(), ThumbState::Unavailable);
+                        .insert(path.to_path_buf(), (modified, ThumbState::Unavailable));
                 }
             } else {
                 return None;
             }
         }
         match self.thumbs.get(path) {
-            Some(ThumbState::Ready(tex)) => Some(tex),
+            Some((_, ThumbState::Ready(tex))) => Some(tex),
             _ => None,
         }
     }
@@ -918,8 +935,9 @@ pub(crate) fn render_home_view(
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = card_gap;
                                     for entry in chunk {
-                                        let thumb =
-                                            state.request_thumbnail(&ctx, &entry.path).cloned();
+                                        let thumb = state
+                                            .request_thumbnail(&ctx, &entry.path, entry.modified)
+                                            .cloned();
                                         let is_selected =
                                             state.selected_recent.contains(&entry.path);
                                         let card_act = document_grid_card(
