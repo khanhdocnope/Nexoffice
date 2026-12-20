@@ -537,10 +537,13 @@ fn handle_press(app: &mut SheetApp, input: &InteractionInput<'_>) {
     // and a link is not followed nor a checkbox toggled.
     let ref_box_picks = app.dialog.as_ref().is_some_and(|d| d.ref_box_picks());
     let acts = primary_clicked && !ref_box_picks;
-    if !ref_box_picks && handle_cell_double_click(app, input, c, now) {
-        return;
+    // nex: patch 013 — starting a drag on a recently clicked cell must select a range, not enter Edit mode.
+    if !resp.drag_started() {
+        if !ref_box_picks && handle_cell_double_click(app, input, c, now) {
+            return;
+        }
+        app.grid.last_click = Some((c, now));
     }
-    app.grid.last_click = Some((c, now));
     if sel_mods.shift {
         note_selecting_press(app);
         app.grid.header_drag_base = add_mode_base(app);
