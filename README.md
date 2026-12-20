@@ -41,7 +41,7 @@ Two-column workspace launcher defaulting to **Recent**, featuring pinned folders
 ### Floating Settings Modal (Light & Dark)
 Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System / Light / Dark** themes, inner module theme sync (**Sync / Light / Dark / Independent**), Vietnamese-ready UI font & scale picker, Home Hub defaults (including **Show file path** on hover, off by default), Windows Explorer **Open with** registration (`HKCU`), and PDF OCR model management.
 
-![NexOffice Settings Light](docs/images/settings-light.png)
+![NexOffice Settings Light](docs/images/settings-light-en.png)
 ![NexOffice Settings Dark](docs/images/settings-dark-en.png)
 
 ### Unified Tab Strip (Light & Dark)
