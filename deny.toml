@@ -74,6 +74,16 @@ ignore = [
     # craft-pkcs7, craft-mime, craft-update) depend on it, so a successor is chosen in
     # craft-contrib's standards/house-rules-rust.md first. Revisit when that names one (#7647).
     { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; required by the Rust house rules and craft-libs (#7647)" },
+    # ttf-parser 0.25.1 is unmaintained (no vulnerability, no safe upgrade on pinned rustybuzz/krilla).
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser unmaintained; pinned via rustybuzz/krilla and deckcraft-ui-egui" },
+    # zip 3.0.0 is pulled in solely by dev-dependencies (deckcraft-engine/format/pptx) and
+    # wordcraft-validate, none of which are linked into NexOffice.exe.
+    { id = "RUSTSEC-2026-0367", reason = "zip 3.0.0 is dev/validate-only; not linked into NexOffice.exe" },
+    { id = "RUSTSEC-2026-0368", reason = "zip 3.0.0 is dev/validate-only; not linked into NexOffice.exe" },
+    { id = "RUSTSEC-2026-0369", reason = "zip 3.0.0 is dev/validate-only; not linked into NexOffice.exe" },
+    { id = "RUSTSEC-2026-0429", reason = "zip 3.0.0 is dev/validate-only; not linked into NexOffice.exe" },
+    { id = "RUSTSEC-2026-0545", reason = "zip 3.0.0 is dev/validate-only; not linked into NexOffice.exe" },
+    { id = "RUSTSEC-2026-0548", reason = "zip 3.0.0 is dev/validate-only; not linked into NexOffice.exe" },
 ]
 
 # egui's default UI fonts (Ubuntu-Light, Hack, emoji-icon-font): font licences on the AGENTS.md
