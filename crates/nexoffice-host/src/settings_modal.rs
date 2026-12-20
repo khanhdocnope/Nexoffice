@@ -72,6 +72,8 @@ pub(crate) struct SettingsModalState {
     pub search: String,
     /// Trạng thái đăng ký Open with (làm mới khi mở tab Windows hoặc bấm nút).
     pub open_with_registered: Option<bool>,
+    /// Kết quả gần nhất của thao tác cài/tải mô hình OCR (hiển thị ngay trong modal).
+    pub ocr_status: Option<Result<String, String>>,
 }
 
 /// Các thao tác liên quan tới Windows Explorer ("Mở bằng / Open with") do tầng app đăng ký.
@@ -89,6 +91,7 @@ pub(crate) struct SettingsContext<'a> {
     pub data_dir: Option<&'a PathBuf>,
     pub has_folder_picker: bool,
     pub has_ocr: bool,
+    pub ocr_busy: bool,
     pub has_shell_integration: bool,
     pub is_en: bool,
 }
@@ -444,7 +447,7 @@ pub(crate) fn show_settings_modal(
                                 render_windows_tab(ui, &pal, state, &info, &mut actions);
                             }
                             SettingsTab::Tools => {
-                                render_tools_tab(ui, &pal, &info, &mut actions);
+                                render_tools_tab(ui, &pal, &info, state.ocr_status.as_ref(), &mut actions);
                             }
                             SettingsTab::About => {
                                 render_about_tab(ui, &pal, is_en);
@@ -940,6 +943,7 @@ fn render_tools_tab(
     ui: &mut egui::Ui,
     pal: &ModalPalette,
     info: &SettingsContext<'_>,
+    ocr_status: Option<&Result<String, String>>,
     actions: &mut SettingsActions,
 ) {
     let is_en = info.is_en;
@@ -969,20 +973,91 @@ fn render_tools_tab(
         );
         ui.add_space(10.0);
         ui.horizontal(|ui| {
+            let can_act = info.has_ocr && !info.ocr_busy;
             if action_button(
                 ui,
                 pal,
                 txt("Cài từ thư mục...", "Install from folder..."),
-                info.has_ocr,
+                can_act,
                 false,
             ) {
                 actions.ocr_action = Some(OcrInstallAction::InstallLocalDir);
             }
-            if info.has_ocr && primary_button(ui, pal, txt("Tải 1 lần (SHA-256)", "Download once"))
-            {
+            if can_act && primary_button(ui, pal, txt("Tải 1 lần (SHA-256)", "Download once")) {
                 actions.ocr_action = Some(OcrInstallAction::DownloadOnline);
             }
+            if info.ocr_busy {
+                ui.add_space(6.0);
+                ui.spinner();
+                ui.label(
+                    egui::RichText::new(txt(
+                        "Đang tải và xác minh SHA-256...",
+                        "Downloading and verifying SHA-256...",
+                    ))
+                    .size(12.0)
+                    .color(pal.text_muted),
+                );
+            }
         });
+        if !info.ocr_busy
+            && let Some(status) = ocr_status
+        {
+            ui.add_space(8.0);
+            let is_dark = ui.visuals().dark_mode;
+            let (bg, border, fg, prefix) = match status {
+                Ok(_) => (
+                    if is_dark {
+                        Color32::from_rgb(0x13, 0x2E, 0x27)
+                    } else {
+                        Color32::from_rgb(0xEC, 0xFD, 0xF5)
+                    },
+                    if is_dark {
+                        Color32::from_rgb(0x1E, 0x5E, 0x4E)
+                    } else {
+                        Color32::from_rgb(0x6E, 0xE7, 0xB7)
+                    },
+                    if is_dark {
+                        Color32::from_rgb(0x6E, 0xE7, 0xB7)
+                    } else {
+                        Color32::from_rgb(0x06, 0x5F, 0x46)
+                    },
+                    "✓ ",
+                ),
+                Err(_) => (
+                    if is_dark {
+                        Color32::from_rgb(0x33, 0x17, 0x1A)
+                    } else {
+                        Color32::from_rgb(0xFE, 0xF2, 0xF2)
+                    },
+                    if is_dark {
+                        Color32::from_rgb(0x7F, 0x1D, 0x1D)
+                    } else {
+                        Color32::from_rgb(0xFE, 0xCA, 0xCA)
+                    },
+                    if is_dark {
+                        Color32::from_rgb(0xFC, 0xA5, 0xA5)
+                    } else {
+                        Color32::from_rgb(0x99, 0x1B, 0x1B)
+                    },
+                    "⚠ ",
+                ),
+            };
+            let msg = match status {
+                Ok(m) | Err(m) => m,
+            };
+            egui::Frame::NONE
+                .fill(bg)
+                .stroke(Stroke::new(1.0, border))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(egui::Margin::symmetric(10, 7))
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(format!("{prefix}{msg}"))
+                            .size(12.0)
+                            .color(fg),
+                    );
+                });
+        }
     });
 }
 

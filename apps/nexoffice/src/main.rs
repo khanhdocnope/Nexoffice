@@ -109,6 +109,17 @@ impl NexOfficeApp {
             dialog.pick_folder()
         }));
 
+        host.set_ocr_downloader(std::sync::Arc::new(|| {
+            let Some(target_dir) = ocr_models::default_models_dir() else {
+                return Err("Không xác định được thư mục lưu mô hình OCR.".to_string());
+            };
+            let report = ocr_models::download_models_with_consent(true, &target_dir)?;
+            Ok(format!(
+                "Đã tải và xác minh SHA-256 mô hình OCR tại {}",
+                report.models_dir.display()
+            ))
+        }));
+
         host.set_ocr_installer(Box::new(|action, frame| {
             let Some(target_dir) = ocr_models::default_models_dir() else {
                 return Err("Không xác định được thư mục lưu mô hình OCR.".to_string());

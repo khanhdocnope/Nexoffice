@@ -136,6 +136,9 @@ pub enum OcrInstallAction {
 pub type OcrInstallerFn =
     Box<dyn Fn(OcrInstallAction, Option<&eframe::Frame>) -> Result<String, String>>;
 
+/// Callback tải mô hình OCR trực tuyến trên luồng nền (không treo giao diện).
+pub type OcrDownloadFn = std::sync::Arc<dyn Fn() -> Result<String, String> + Send + Sync>;
+
 /// Trait chuẩn để mỗi module (sheet, deck, word, pdf) gắn vào một egui::Context duy nhất.
 pub trait NexDocumentModule {
     fn kind(&self) -> ModuleKind;
@@ -262,6 +265,10 @@ pub struct NexHostState {
     shell_integration: Option<Box<dyn ShellIntegration>>,
     /// Callback cài đặt mô hình OCR (PDF) khi người dùng bấm đồng ý.
     ocr_installer: Option<OcrInstallerFn>,
+    /// Callback tải mô hình OCR ở luồng nền.
+    ocr_downloader: Option<OcrDownloadFn>,
+    /// Kênh nhận kết quả tải mô hình OCR từ luồng nền.
+    ocr_rx: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     ocr_modal_open: bool,
     /// Bật chế độ cửa sổ không viền OS (tự vẽ nút `— □ ×`, vùng kéo & đổi kích thước).
     frameless: bool,
@@ -299,6 +306,8 @@ impl Default for NexHostState {
             settings_modal: settings_modal::SettingsModalState::default(),
             shell_integration: None,
             ocr_installer: None,
+            ocr_downloader: None,
+            ocr_rx: None,
             ocr_modal_open: false,
             frameless: false,
             missing_file_modal: None,
@@ -372,6 +381,74 @@ impl NexHostState {
 
     pub fn set_ocr_installer(&mut self, installer: OcrInstallerFn) {
         self.ocr_installer = Some(installer);
+    }
+
+    pub fn set_ocr_downloader(&mut self, downloader: OcrDownloadFn) {
+        self.ocr_downloader = Some(downloader);
+    }
+
+    fn poll_ocr_download(&mut self, ctx: &egui::Context) {
+        let Some(rx) = self.ocr_rx.as_ref() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(res) => {
+                self.ocr_rx = None;
+                let msg = match &res {
+                    Ok(m) | Err(m) => m.clone(),
+                };
+                self.notice = Some(msg);
+                self.settings_modal.ocr_status = Some(res);
+                ctx.request_repaint();
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint();
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.ocr_rx = None;
+                let msg = if self.effective_language() == "en" {
+                    "OCR download task ended unexpectedly.".to_string()
+                } else {
+                    "Tác vụ tải mô hình OCR đã kết thúc bất thường.".to_string()
+                };
+                self.notice = Some(msg.clone());
+                self.settings_modal.ocr_status = Some(Err(msg));
+            }
+        }
+    }
+
+    fn trigger_ocr_action(
+        &mut self,
+        ctx: &egui::Context,
+        action: OcrInstallAction,
+        frame: Option<&eframe::Frame>,
+    ) {
+        if self.ocr_rx.is_some() {
+            return;
+        }
+        if action == OcrInstallAction::DownloadOnline
+            && let Some(downloader) = self.ocr_downloader.clone()
+        {
+            self.settings_modal.ocr_status = None;
+            let (tx, rx) = std::sync::mpsc::channel();
+            let repaint_ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let res = downloader();
+                let _ = tx.send(res);
+                repaint_ctx.request_repaint();
+            });
+            self.ocr_rx = Some(rx);
+            ctx.request_repaint();
+            return;
+        }
+        if let Some(installer) = self.ocr_installer.as_ref() {
+            let res = installer(action, frame);
+            let msg = match &res {
+                Ok(m) | Err(m) => m.clone(),
+            };
+            self.notice = Some(msg);
+            self.settings_modal.ocr_status = Some(res);
+        }
     }
 
     pub fn set_notice(&mut self, notice: impl Into<String>) {
@@ -878,6 +955,7 @@ impl NexHostState {
             self.handle_close_request(&ctx);
             self.handle_drops_and_shortcuts(&ctx, frame);
 
+            self.poll_ocr_download(&ctx);
             let mut go_home = false;
             let mut select: Option<usize> = None;
             let mut close: Option<TabId> = None;
@@ -1388,7 +1466,8 @@ impl NexHostState {
                 folders: &self.home.folders,
                 data_dir: self.data_dir.as_ref(),
                 has_folder_picker: self.folder_picker.is_some(),
-                has_ocr: self.ocr_installer.is_some(),
+                has_ocr: self.ocr_installer.is_some() || self.ocr_downloader.is_some(),
+                ocr_busy: self.ocr_rx.is_some(),
                 has_shell_integration: self.shell_integration.is_some(),
                 is_en,
             },
@@ -1411,12 +1490,8 @@ impl NexHostState {
         {
             let _ = persistence::save_folders(data_dir, &self.home.folders);
         }
-        if let Some(action) = modal_actions.ocr_action
-            && let Some(installer) = self.ocr_installer.as_ref()
-        {
-            match installer(action, frame) {
-                Ok(msg) | Err(msg) => self.notice = Some(msg),
-            }
+        if let Some(action) = modal_actions.ocr_action {
+            self.trigger_ocr_action(ctx, action, frame);
         }
         if modal_actions.refresh_shell_status
             && let Some(shell) = self.shell_integration.as_ref()
@@ -1853,11 +1928,12 @@ impl NexHostState {
     }
 
     fn show_ocr_install_modal(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
-        if !self.ocr_modal_open || self.ocr_installer.is_none() {
+        if !self.ocr_modal_open || (self.ocr_installer.is_none() && self.ocr_downloader.is_none()) {
             return;
         }
         let is_en = self.effective_language() == "en";
         let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
+        let busy = self.ocr_rx.is_some();
         let mut chosen: Option<OcrInstallAction> = None;
         let mut close = false;
         egui::Window::new(txt("Cài mô hình OCR (PDF)", "Install PDF OCR Models"))
@@ -1872,30 +1948,53 @@ impl NexHostState {
                 ui.small("text-detection.onnx + text-recognition.onnx (ocrs-models)");
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui
-                        .button(txt("Cài từ thư mục ngoại tuyến...", "Install from local folder..."))
-                        .clicked()
-                    {
-                        chosen = Some(OcrInstallAction::InstallLocalDir);
-                    }
-                    if ui
-                        .button(txt("Đồng ý tải 1 lần (SHA-256)", "Download once (SHA-256)"))
-                        .clicked()
-                    {
-                        chosen = Some(OcrInstallAction::DownloadOnline);
-                    }
+                    ui.add_enabled_ui(!busy, |ui| {
+                        if ui
+                            .button(txt(
+                                "Cài từ thư mục ngoại tuyến...",
+                                "Install from local folder...",
+                            ))
+                            .clicked()
+                        {
+                            chosen = Some(OcrInstallAction::InstallLocalDir);
+                        }
+                        if ui
+                            .button(txt("Đồng ý tải 1 lần (SHA-256)", "Download once (SHA-256)"))
+                            .clicked()
+                        {
+                            chosen = Some(OcrInstallAction::DownloadOnline);
+                        }
+                    });
                     if ui.button(txt("Đóng", "Close")).clicked() {
                         close = true;
                     }
                 });
+                if busy {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(txt(
+                            "Đang tải và xác minh SHA-256...",
+                            "Downloading and verifying SHA-256...",
+                        ));
+                    });
+                } else if let Some(status) = &self.settings_modal.ocr_status {
+                    ui.add_space(6.0);
+                    let (prefix, color) = match status {
+                        Ok(_) => ("✓ ", egui::Color32::from_rgb(0x0F, 0x76, 0x6E)),
+                        Err(_) => ("⚠ ", egui::Color32::from_rgb(0xB9, 0x1C, 0x1C)),
+                    };
+                    let msg = match status {
+                        Ok(m) | Err(m) => m,
+                    };
+                    ui.colored_label(color, format!("{prefix}{msg}"));
+                }
             });
-        if let Some(action) = chosen
-            && let Some(installer) = self.ocr_installer.as_ref()
-        {
-            match installer(action, frame) {
-                Ok(msg) | Err(msg) => self.notice = Some(msg),
+        if let Some(action) = chosen {
+            self.trigger_ocr_action(ctx, action, frame);
+            if action == OcrInstallAction::InstallLocalDir {
+                self.ocr_modal_open = false;
             }
-            self.ocr_modal_open = false;
         } else if close {
             self.ocr_modal_open = false;
         }
