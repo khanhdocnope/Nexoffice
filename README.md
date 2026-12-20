@@ -33,13 +33,13 @@
 ## Preview
 
 ### Home Hub
-Two-column workspace launcher defaulting to **Recent**, featuring pinned folders, 4 quick-create document cards with vector icons (`W`, `X`, `P`, `PDF`), background PDF page-1 thumbnails, real-time search, format filter pills, single-item `×` / multi-select **Select** / **Clear all** history actions, and Grid / List modes.
+Two-column workspace launcher defaulting to **Recent**, featuring pinned folders (hover to unpin with `×`), 4 quick-create document cards with vector icons (`W`, `X`, `P`, `PDF`), background PDF page-1 thumbnails, real-time search, format filter pills, single-item `×` / multi-select **Select** / **Clear all** history actions, and Grid / List modes.
 
 ![NexOffice Home Hub](docs/images/home-hub.png)
 ![NexOffice Home Hub List Dark](docs/images/home-list-dark.png)
 
 ### Floating Settings Modal (Light & Dark)
-Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System / Light / Dark** themes, inner module theme sync (**Sync / Light / Dark / Independent**), Vietnamese-ready UI font & scale picker, Home Hub defaults, Windows Explorer **Open with** registration (`HKCU`), and PDF OCR model management.
+Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System / Light / Dark** themes, inner module theme sync (**Sync / Light / Dark / Independent**), Vietnamese-ready UI font & scale picker, Home Hub defaults (including **Show file path** on hover, off by default), Windows Explorer **Open with** registration (`HKCU`), and PDF OCR model management.
 
 ![NexOffice Settings Light](docs/images/settings-light.png)
 ![NexOffice Settings Dark](docs/images/settings-dark.png)

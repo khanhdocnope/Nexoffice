@@ -238,6 +238,7 @@ pub(crate) struct HomeActions {
     pub open_picker: bool,
     pub new_kind: Option<ModuleKind>,
     pub add_folder: bool,
+    pub remove_folder: Option<usize>,
     pub remove_recent: Vec<PathBuf>,
     pub clear_recent: bool,
 }
@@ -462,6 +463,7 @@ pub(crate) fn render_home_view(
     has_folder_picker: bool,
     blank_available: impl Fn(ModuleKind) -> bool,
     is_en: bool,
+    show_file_path: bool,
 ) -> HomeActions {
     let mut actions = HomeActions::default();
     let pal = HomePalette::of(ui.visuals().dark_mode);
@@ -529,7 +531,11 @@ pub(crate) fn render_home_view(
                 recent_files.len(),
                 recent_selected,
                 false,
-            ) {
+                None,
+                is_en,
+            )
+            .0
+            {
                 state.source = HomeSource::Recent;
             }
 
@@ -560,7 +566,19 @@ pub(crate) fn render_home_view(
                     count_folder_docs(dir)
                 };
                 let selected = active_folder_idx == Some(idx);
-                if sidebar_item(ui, &pal, &folder_display_name(dir), count, selected, true) {
+                let (clicked, removed) = sidebar_item(
+                    ui,
+                    &pal,
+                    &folder_display_name(dir),
+                    count,
+                    selected,
+                    true,
+                    Some(dir),
+                    is_en,
+                );
+                if removed {
+                    actions.remove_folder = Some(idx);
+                } else if clicked {
                     state.source = HomeSource::Folder(idx);
                 }
             }
@@ -855,6 +873,7 @@ pub(crate) fn render_home_view(
                                             is_recent_view,
                                             state.select_mode,
                                             is_selected,
+                                            show_file_path,
                                         );
                                         if card_act.remove {
                                             state.selected_recent.remove(&entry.path);
@@ -886,6 +905,7 @@ pub(crate) fn render_home_view(
                                     is_recent_view,
                                     state.select_mode,
                                     is_selected,
+                                    show_file_path,
                                 );
                                 if row_act.remove {
                                     state.selected_recent.remove(&entry.path);
@@ -922,6 +942,7 @@ fn count_folder_docs(dir: &Path) -> usize {
         .count()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sidebar_item(
     ui: &mut egui::Ui,
     pal: &HomePalette,
@@ -929,14 +950,45 @@ fn sidebar_item(
     count: usize,
     selected: bool,
     with_folder_icon: bool,
-) -> bool {
+    removable_key: Option<&Path>,
+    is_en: bool,
+) -> (bool, bool) {
     let w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
+    let rm_rect =
+        Rect::from_center_size(pos2(rect.right() - 15.0, rect.center().y), vec2(20.0, 20.0));
+    let pointer_in_row = resp.hovered()
+        || ui
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|p| rect.contains(p));
+    let mut removed = false;
+    let mut rm_hovered = false;
+    let show_rm = removable_key.is_some() && pointer_in_row;
+    if let Some(key) = removable_key
+        && show_rm
+    {
+        let rm_resp = ui.interact(
+            rm_rect,
+            ui.make_persistent_id(("nex_sidebar_rm_folder", key)),
+            Sense::click(),
+        );
+        rm_hovered = rm_resp.hovered();
+        if rm_resp
+            .on_hover_text(if is_en {
+                "Unpin folder"
+            } else {
+                "Bỏ ghim thư mục"
+            })
+            .clicked()
+        {
+            removed = true;
+        }
+    }
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         let fill = if selected {
             pal.teal_soft
-        } else if resp.hovered() {
+        } else if pointer_in_row {
             pal.canvas_bg
         } else {
             Color32::TRANSPARENT
@@ -960,7 +1012,8 @@ fn sidebar_item(
                 pal.text_muted
             },
         );
-        let max_label_w = (rect.right() - 12.0 - count_galley.size().x - x).max(20.0);
+        let right_reserve = if show_rm { 26.0 } else { count_galley.size().x };
+        let max_label_w = (rect.right() - 12.0 - right_reserve - x).max(20.0);
         let mut job = egui::text::LayoutJob::simple_singleline(
             label.to_owned(),
             FontId::proportional(13.5),
@@ -975,20 +1028,24 @@ fn sidebar_item(
             label_galley,
             fg,
         );
-        painter.galley(
-            pos2(
-                rect.right() - 10.0 - count_galley.size().x,
-                rect.center().y - count_galley.size().y / 2.0,
-            ),
-            count_galley,
-            if selected {
-                pal.teal_text
-            } else {
-                pal.text_muted
-            },
-        );
+        if show_rm {
+            paint_remove_button(painter, rm_rect, rm_hovered, pal.dark, pal.text_muted);
+        } else {
+            painter.galley(
+                pos2(
+                    rect.right() - 10.0 - count_galley.size().x,
+                    rect.center().y - count_galley.size().y / 2.0,
+                ),
+                count_galley,
+                if selected {
+                    pal.teal_text
+                } else {
+                    pal.text_muted
+                },
+            );
+        }
     }
-    resp.clicked()
+    (!removed && !rm_hovered && resp.clicked(), removed)
 }
 
 fn paint_folder_icon(painter: &egui::Painter, center: egui::Pos2, color: Color32) {
@@ -1489,6 +1546,7 @@ fn document_grid_card(
     allow_remove: bool,
     select_mode: bool,
     selected: bool,
+    show_file_path: bool,
 ) -> CardAction {
     let mut act = CardAction::default();
     let height = 186.0_f32;
@@ -1608,12 +1666,12 @@ fn document_grid_card(
             pal.text_muted,
         );
     }
-    if !act.remove
-        && !close_hovered
-        && resp
-            .on_hover_text(entry.path.display().to_string())
-            .clicked()
-    {
+    let resp = if show_file_path {
+        resp.on_hover_text(entry.path.display().to_string())
+    } else {
+        resp
+    };
+    if !act.remove && !close_hovered && resp.clicked() {
         if select_mode {
             act.toggle_select = true;
         } else {
@@ -1828,6 +1886,7 @@ fn document_list_row(
     allow_remove: bool,
     select_mode: bool,
     selected: bool,
+    show_file_path: bool,
 ) -> CardAction {
     let mut act = CardAction::default();
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 44.0), Sense::click());
@@ -1921,12 +1980,12 @@ fn document_list_row(
             paint_remove_button(painter, rm_rect, rm_hovered, pal.dark, pal.text_muted);
         }
     }
-    if !act.remove
-        && !rm_hovered
-        && resp
-            .on_hover_text(entry.path.display().to_string())
-            .clicked()
-    {
+    let resp = if show_file_path {
+        resp.on_hover_text(entry.path.display().to_string())
+    } else {
+        resp
+    };
+    if !act.remove && !rm_hovered && resp.clicked() {
         if select_mode {
             act.toggle_select = true;
         } else {

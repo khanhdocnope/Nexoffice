@@ -307,6 +307,7 @@ pub struct HostSettings {
     pub restore_session: bool,
     pub home_start: HomeStart,
     pub home_view: HomeViewPref,
+    pub show_file_path: bool,
 }
 
 impl Default for HostSettings {
@@ -320,6 +321,7 @@ impl Default for HostSettings {
             restore_session: true,
             home_start: HomeStart::Recent,
             home_view: HomeViewPref::Grid,
+            show_file_path: false,
         }
     }
 }
@@ -490,6 +492,15 @@ pub fn encode_settings_json(settings: &HostSettings) -> String {
     push_json_string(&mut out, settings.home_start.as_pref());
     out.push_str(",\n  \"home_view\": ");
     push_json_string(&mut out, settings.home_view.as_pref());
+    let _ = write!(
+        out,
+        ",\n  \"show_file_path\": {}",
+        if settings.show_file_path {
+            "true"
+        } else {
+            "false"
+        }
+    );
     out.push_str("\n}\n");
     out
 }
@@ -602,6 +613,9 @@ pub fn parse_settings_json(input: &str) -> Option<HostSettings> {
             }
             "home_view" => {
                 settings.home_view = HomeViewPref::from_pref(&parser.parse_string()?);
+            }
+            "show_file_path" => {
+                settings.show_file_path = parser.parse_bool()?;
             }
             _ => parser.skip_value()?,
         }

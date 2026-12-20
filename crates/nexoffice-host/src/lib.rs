@@ -864,6 +864,7 @@ impl NexHostState {
             let mut close: Option<TabId> = None;
             let mut open_clicked = false;
             let mut add_folder_clicked = false;
+            let mut remove_folder_idx: Option<usize> = None;
             let mut new_kind: Option<ModuleKind> = None;
             let mut open_recent: Option<PathBuf> = None;
             let mut remove_recent: Vec<PathBuf> = Vec::new();
@@ -1041,11 +1042,13 @@ impl NexHostState {
                                             .and_then(std::ffi::OsStr::to_str)
                                             .map(str::to_string)
                                             .unwrap_or_else(|| path.display().to_string());
-                                        if ui
-                                            .button(label)
-                                            .on_hover_text(path.display().to_string())
-                                            .clicked()
-                                        {
+                                        let btn = ui.button(label);
+                                        let btn = if self.settings.show_file_path {
+                                            btn.on_hover_text(path.display().to_string())
+                                        } else {
+                                            btn
+                                        };
+                                        if btn.clicked() {
                                             open_recent = Some(path.clone());
                                             ui.close();
                                         }
@@ -1199,6 +1202,7 @@ impl NexHostState {
                             folder_picker_available,
                             |kind| blank_creators.contains_key(&kind),
                             is_en,
+                            self.settings.show_file_path,
                         );
                         if let Some(path) = home_actions.open_path {
                             open_recent = Some(path);
@@ -1211,6 +1215,9 @@ impl NexHostState {
                         }
                         if home_actions.add_folder {
                             add_folder_clicked = true;
+                        }
+                        if let Some(idx) = home_actions.remove_folder {
+                            remove_folder_idx = Some(idx);
                         }
                         if !home_actions.remove_recent.is_empty() {
                             remove_recent = home_actions.remove_recent;
@@ -1253,6 +1260,12 @@ impl NexHostState {
             }
             if add_folder_clicked {
                 self.trigger_add_folder(frame);
+            }
+            if let Some(idx) = remove_folder_idx
+                && self.home.remove_folder(idx)
+                && let Some(ref data_dir) = self.data_dir
+            {
+                let _ = persistence::save_folders(data_dir, &self.home.folders);
             }
             if let Some(kind) = new_kind
                 && let Err(e) = self.new_blank(&ctx, kind)
@@ -1808,6 +1821,7 @@ mod tests {
             restore_session: false,
             home_start: HomeStart::FirstFolder,
             home_view: HomeViewPref::List,
+            show_file_path: true,
         };
         let encoded = persistence::encode_settings_json(&custom);
         assert_eq!(persistence::parse_settings_json(&encoded), Some(custom));

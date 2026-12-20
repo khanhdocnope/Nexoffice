@@ -769,6 +769,21 @@ fn render_home_tab(
                 }
             },
         );
+        card_divider(ui, pal);
+        setting_row(
+            ui,
+            pal,
+            txt("Hiển thị đường dẫn file", "Show file path"),
+            txt(
+                "Hiện đường dẫn đầy đủ khi rê chuột lên tệp ở Trang chủ và menu Gần đây.",
+                "Show full file path on hover in Home Hub and Recent menu.",
+            ),
+            |ui| {
+                if toggle_switch(ui, pal, &mut settings.show_file_path).clicked() {
+                    *changed = true;
+                }
+            },
+        );
     });
 
     ui.add_space(16.0);
