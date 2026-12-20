@@ -196,13 +196,16 @@ pub(crate) fn show_settings_modal(
     let pal = ModalPalette::of(ctx.global_style().visuals.dark_mode);
     let screen = ctx.content_rect();
 
+    let open_fade = crate::motion::enter_progress(ctx, "settings_open");
+
     // Backdrop mờ phủ toàn màn hình (bấm ra ngoài để đóng).
     Area::new(Id::unique("nexoffice_settings_backdrop"))
         .order(Order::Middle)
         .fixed_pos(screen.min)
         .show(ctx, |ui| {
             let (rect, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
-            ui.painter().rect_filled(rect, 0.0, pal.backdrop);
+            ui.painter()
+                .rect_filled(rect, 0.0, pal.backdrop.gamma_multiply(open_fade));
             if resp.clicked() {
                 actions.close = true;
             }
@@ -218,8 +221,12 @@ pub(crate) fn show_settings_modal(
 
     Area::new(Id::unique("nexoffice_settings_modal"))
         .order(Order::Foreground)
-        .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .anchor(
+            Align2::CENTER_CENTER,
+            vec2(0.0, crate::motion::slide_y(open_fade, 14.0)),
+        )
         .show(ctx, |ui| {
+            ui.set_opacity(crate::motion::content_opacity(open_fade));
             let (rect, _bg_resp) = ui.allocate_exact_size(modal_size, Sense::hover());
             let painter = ui.painter();
 
@@ -344,6 +351,7 @@ pub(crate) fn show_settings_modal(
                     ui.set_width(body_inner.width());
                     let body_fade = crate::motion::fade_progress(ui.ctx(), "settings_body", state.tab as u64);
                     ui.set_opacity(crate::motion::content_opacity(body_fade));
+                    ui.add_space(crate::motion::slide_y(body_fade, 10.0));
                     let (heading, subtitle) = match state.tab {
                         SettingsTab::General => (
                             txt("Cài đặt chung", "General"),
@@ -991,7 +999,7 @@ fn render_about_tab(ui: &mut egui::Ui, pal: &ModalPalette, is_en: bool) {
         ui.add_space(4.0);
         ui.label(
             egui::RichText::new(txt(
-                "Bộ ứng dụng văn phòng hợp nhất Word, Excel, PowerPoint và PDF trong một cửa sổ Windows duy nhất. Ưu tiên ngoại tuyến, không thu thập dữ liệu.",
+                "Ứng dụng văn phòng tích hợp Word, Excel, PowerPoint và PDF",
                 "Unified Windows office suite combining Word, Excel, PowerPoint and PDF in a single window. Offline-first, zero telemetry.",
             ))
             .size(12.5)

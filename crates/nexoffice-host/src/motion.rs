@@ -43,6 +43,38 @@ fn progress(now: f64, started: f64, secs: f32) -> f32 {
     (((now - started) / f64::from(secs)) as f32).clamp(0.0, 1.0)
 }
 
+/// Xóa trạng thái của `scope` để lần mở kế tiếp (như modal) chạy lại từ đầu.
+pub(crate) fn reset(ctx: &egui::Context, scope: &'static str) {
+    let id = egui::Id::unique(("nexoffice_motion", scope));
+    ctx.data_mut(|d| d.remove::<(u64, f64)>(id));
+}
+
+/// Tiến độ mở (0 → 1, đã làm mượt) bắt đầu ngay ở khung hình đầu tiên sau khi `reset`.
+pub(crate) fn enter_progress(ctx: &egui::Context, scope: &'static str) -> f32 {
+    let id = egui::Id::unique(("nexoffice_motion", scope));
+    let now = ctx.input(|i| i.time);
+    let started = match ctx.data_mut(|d| d.get_temp::<(u64, f64)>(id)) {
+        Some((1, at)) => at,
+        _ => now,
+    };
+    ctx.data_mut(|d| d.insert_temp(id, (1_u64, started)));
+    let t = progress(now, started, time(ctx));
+    if t < 1.0 {
+        ctx.request_repaint();
+    }
+    easing::cubic_out(t)
+}
+
+/// Độ lệch dọc nhẹ (pixel) để nội dung trượt êm lên vị trí cuối.
+pub(crate) fn slide_y(fade: f32, max_px: f32) -> f32 {
+    (1.0 - fade) * max_px
+}
+
+/// Tiến độ hover/trạng thái mượt (0..=1) gắn với một `id`.
+pub(crate) fn hover_t(ctx: &egui::Context, id: egui::Id, active: bool) -> f32 {
+    ctx.animate_bool_with_time_and_easing(id, active, time(ctx), easing::cubic_out)
+}
+
 /// Độ mờ của nội dung theo tiến độ: không bao giờ trắng hẳn để tránh nháy.
 pub(crate) fn content_opacity(fade: f32) -> f32 {
     0.08 + 0.92 * fade
@@ -73,5 +105,11 @@ mod tests {
     fn opacity_stays_visible() {
         assert!(content_opacity(0.0) > 0.0);
         assert!((content_opacity(1.0) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn slide_y_settles_to_zero() {
+        assert!((slide_y(0.0, 12.0) - 12.0).abs() < 1e-6);
+        assert!((slide_y(1.0, 12.0)).abs() < 1e-6);
     }
 }

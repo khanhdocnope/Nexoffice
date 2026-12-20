@@ -1365,6 +1365,7 @@ impl NexHostState {
 
     fn show_settings_modal(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
         if !self.settings_modal.open {
+            motion::reset(ctx, "settings_open");
             return;
         }
         let is_en = self.effective_language() == "en";

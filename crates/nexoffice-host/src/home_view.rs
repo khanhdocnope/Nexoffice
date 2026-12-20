@@ -905,6 +905,10 @@ pub(crate) fn render_home_view(
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.set_opacity(crate::motion::content_opacity(docs_fade));
+                    let slide = crate::motion::slide_y(docs_fade, 10.0);
+                    if slide > 0.1 {
+                        ui.add_space(slide);
+                    }
                     if filtered.is_empty() {
                         ui.add_space(36.0);
                         ui.vertical_centered(|ui| {
@@ -1292,21 +1296,41 @@ fn quick_create_card(
         },
     );
     if ui.is_rect_visible(rect) {
+        let hov_t = crate::motion::hover_t(
+            ui.ctx(),
+            ui.scope_id().with(("nex_qc_hov", kind as u8)),
+            enabled && resp.hovered(),
+        );
+        let draw_rect = rect.translate(vec2(0.0, -1.5 * hov_t));
         let painter = ui.painter();
-        let fill = if enabled && resp.hovered() {
-            pal.card_hover
+        let fill = pal.card_bg.lerp_to_gamma(pal.card_hover, hov_t);
+        let border = if enabled {
+            pal.border.lerp_to_gamma(pal.teal, 0.35 * hov_t)
         } else {
-            pal.card_bg
+            pal.border
         };
+        if hov_t > 0.01 {
+            painter.add(
+                egui::epaint::Shadow {
+                    offset: [0, 3],
+                    blur: 10,
+                    spread: 0,
+                    color: Color32::from_black_alpha(
+                        ((if pal.dark { 70.0 } else { 24.0 }) * hov_t) as u8,
+                    ),
+                }
+                .as_shape(draw_rect, CornerRadius::same(10)),
+            );
+        }
         painter.rect(
-            rect,
+            draw_rect,
             CornerRadius::same(10),
             fill,
-            Stroke::new(1.0, pal.border),
+            Stroke::new(1.0, border),
             egui::StrokeKind::Inside,
         );
         let icon_rect = Rect::from_min_size(
-            pos2(rect.left() + 14.0, rect.center().y - 16.0),
+            pos2(draw_rect.left() + 14.0, draw_rect.center().y - 16.0),
             vec2(26.0, 32.0),
         );
         paint_doc_icon(painter, icon_rect, kind, enabled);
@@ -1317,14 +1341,14 @@ fn quick_create_card(
             pal.text_muted
         };
         painter.text(
-            pos2(text_x, rect.center().y - 8.0),
+            pos2(text_x, draw_rect.center().y - 8.0),
             Align2::LEFT_CENTER,
             title,
             FontId::proportional(13.5),
             title_color,
         );
         painter.text(
-            pos2(text_x, rect.center().y + 9.0),
+            pos2(text_x, draw_rect.center().y + 9.0),
             Align2::LEFT_CENTER,
             subtitle,
             FontId::proportional(12.0),
@@ -1671,13 +1695,29 @@ fn document_grid_card(
         }
     }
     if ui.is_rect_visible(rect) {
+        let hov_t = crate::motion::hover_t(
+            ui.ctx(),
+            ui.scope_id().with(("nex_grid_hov", &entry.path)),
+            resp.hovered() || close_hovered,
+        );
         let painter = ui.painter();
+        if hov_t > 0.01 {
+            painter.add(
+                egui::epaint::Shadow {
+                    offset: [0, 4],
+                    blur: 14,
+                    spread: 0,
+                    color: Color32::from_black_alpha(
+                        ((if pal.dark { 85.0 } else { 28.0 }) * hov_t) as u8,
+                    ),
+                }
+                .as_shape(rect, CornerRadius::same(10)),
+            );
+        }
         let stroke_color = if selected {
             pal.teal
-        } else if resp.hovered() || close_hovered {
-            pal.border.lerp_to_gamma(pal.teal, 0.55)
         } else {
-            pal.border
+            pal.border.lerp_to_gamma(pal.teal, 0.55 * hov_t)
         };
         painter.rect(
             rect,
@@ -1685,18 +1725,9 @@ fn document_grid_card(
             if selected {
                 pal.card_bg.lerp_to_gamma(pal.teal_soft, 0.35)
             } else {
-                pal.card_bg
+                pal.card_bg.lerp_to_gamma(pal.card_hover, 0.35 * hov_t)
             },
-            Stroke::new(
-                if selected {
-                    1.4
-                } else if resp.hovered() || close_hovered {
-                    1.2
-                } else {
-                    1.0
-                },
-                stroke_color,
-            ),
+            Stroke::new(if selected { 1.4 } else { 1.0 + 0.2 * hov_t }, stroke_color),
             egui::StrokeKind::Inside,
         );
 
@@ -2014,15 +2045,22 @@ fn document_list_row(
         }
     }
     if ui.is_rect_visible(rect) {
+        let hov_t = crate::motion::hover_t(
+            ui.ctx(),
+            ui.scope_id().with(("nex_list_hov", &entry.path)),
+            resp.hovered() || rm_hovered,
+        );
         let painter = ui.painter();
         let fill = if selected {
             pal.teal_soft
-        } else if resp.hovered() || rm_hovered {
-            pal.card_hover
         } else {
-            pal.card_bg
+            pal.card_bg.lerp_to_gamma(pal.card_hover, hov_t)
         };
-        let border_col = if selected { pal.teal } else { pal.border };
+        let border_col = if selected {
+            pal.teal
+        } else {
+            pal.border.lerp_to_gamma(pal.teal, 0.25 * hov_t)
+        };
         painter.rect(
             rect,
             CornerRadius::same(8),

@@ -310,7 +310,8 @@ pub(crate) fn tab(
         let text_pos = pos2(text_left, pill_rect.center().y - galley.size().y / 2.0);
         painter.galley(text_pos, galley, text_color);
 
-        if show_close {
+        let close_alpha = hov_t.max(sel_t);
+        if close_alpha > 0.01 {
             let (c_fill, c_stroke_color) = if close_resp.hovered() {
                 if dark {
                     (
@@ -334,8 +335,8 @@ pub(crate) fn tab(
             painter.rect(
                 close_rect,
                 CornerRadius::same(5),
-                c_fill,
-                Stroke::new(1.0, c_stroke_color),
+                c_fill.gamma_multiply(close_alpha),
+                Stroke::new(1.0, c_stroke_color.gamma_multiply(close_alpha)),
                 egui::StrokeKind::Inside,
             );
             let c = close_rect.center();
@@ -350,7 +351,7 @@ pub(crate) fn tab(
             } else {
                 Color32::from_rgb(0x64, 0x74, 0x8B)
             };
-            let stroke = Stroke::new(1.3, icon_color);
+            let stroke = Stroke::new(1.3, icon_color.gamma_multiply(close_alpha));
             let d = 3.0;
             painter.line_segment([c + vec2(-d, -d), c + vec2(d, d)], stroke);
             painter.line_segment([c + vec2(-d, d), c + vec2(d, -d)], stroke);
