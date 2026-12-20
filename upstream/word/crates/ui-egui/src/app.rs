@@ -419,7 +419,8 @@ impl WordApp {
             self.ui.backstage = false;
             self.sync_document();
         }
-        if !self.recovery_seen && self.session.recovery_ready() {
+        // nex: patch — do not hijack embedded NexOffice tabs into Backstage Recover on open
+        if !self.is_embedded() && !self.recovery_seen && self.session.recovery_ready() {
             self.recovery_seen = true;
             if !self.session.recovery_documents().is_empty() && !self.session.dirty {
                 self.ui.backstage = true;

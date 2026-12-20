@@ -81,6 +81,9 @@ pub(crate) struct HomeEntry {
     pub modified: Option<SystemTime>,
 }
 
+const BRAND_LOGO_PNG: &[u8] =
+    include_bytes!("../../../assets/app-icon/hicolor/64x64/apps/nexoffice.png");
+
 pub(crate) struct HomeState {
     pub source: HomeSource,
     pub folders: Vec<PathBuf>,
@@ -90,6 +93,7 @@ pub(crate) struct HomeState {
     pub select_mode: bool,
     pub selected_recent: HashSet<PathBuf>,
     cached_folder: Option<(PathBuf, Instant, Vec<HomeEntry>)>,
+    logo_tex: Option<TextureHandle>,
     thumb_provider: Option<ThumbnailProviderFn>,
     thumb_worker: Option<ThumbWorker>,
     thumbs: HashMap<PathBuf, ThumbState>,
@@ -111,6 +115,7 @@ impl Default for HomeState {
             select_mode: false,
             selected_recent: HashSet::new(),
             cached_folder: None,
+            logo_tex: None,
             thumb_provider: None,
             thumb_worker: None,
             thumbs: HashMap::new(),
@@ -123,6 +128,20 @@ impl HomeState {
         self.thumb_provider = Some(provider);
         self.thumb_worker = None;
         self.thumbs.clear();
+    }
+
+    fn brand_logo(&mut self, ctx: &egui::Context) -> Option<&TextureHandle> {
+        if self.logo_tex.is_none()
+            && let Ok(icon) = eframe::icon_data::from_png_bytes(BRAND_LOGO_PNG)
+        {
+            let image = egui::ColorImage::from_rgba_unmultiplied(
+                [icon.width as usize, icon.height as usize],
+                &icon.rgba,
+            );
+            self.logo_tex =
+                Some(ctx.load_texture("nexoffice_brand_logo", image, egui::TextureOptions::LINEAR));
+        }
+        self.logo_tex.as_ref()
     }
 
     pub fn apply_preferences(&mut self, start: HomeStart, view: HomeViewPref) {
@@ -515,12 +534,19 @@ pub(crate) fn render_home_view(
             .layout(egui::Layout::top_down(egui::Align::Min)),
         |ui| {
             ui.set_width(sidebar_inner.width());
-            ui.label(
-                egui::RichText::new("NexOffice")
-                    .size(18.0)
-                    .strong()
-                    .color(pal.text_strong),
-            );
+            let logo_id = state.brand_logo(ui.ctx()).map(TextureHandle::id);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                if let Some(tex_id) = logo_id {
+                    ui.add(egui::Image::new((tex_id, vec2(22.0, 22.0))));
+                }
+                ui.label(
+                    egui::RichText::new("NexOffice")
+                        .size(18.0)
+                        .strong()
+                        .color(pal.text_strong),
+                );
+            });
             ui.add_space(18.0);
 
             let recent_selected =
@@ -892,11 +918,8 @@ pub(crate) fn render_home_view(
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = card_gap;
                                     for entry in chunk {
-                                        let thumb = if entry.kind == ModuleKind::Pdf {
-                                            state.request_thumbnail(&ctx, &entry.path).cloned()
-                                        } else {
-                                            None
-                                        };
+                                        let thumb =
+                                            state.request_thumbnail(&ctx, &entry.path).cloned();
                                         let is_selected =
                                             state.selected_recent.contains(&entry.path);
                                         let card_act = document_grid_card(

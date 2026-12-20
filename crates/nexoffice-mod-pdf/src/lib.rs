@@ -104,6 +104,12 @@ pub fn render_pdf_thumbnail(path: &Path, max_height: u32) -> Option<(u32, u32, V
     pdfcraft_ui_egui::render_pdf_thumbnail_rgba(path, max_height)
 }
 
+/// Tạo ảnh thu nhỏ trang 1 (RGBA8 premultiplied) từ dữ liệu PDF trong bộ nhớ (dùng cho preview Excel).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render_pdf_bytes_thumbnail(bytes: Vec<u8>, max_height: u32) -> Option<(u32, u32, Vec<u8>)> {
+    pdfcraft_ui_egui::render_pdf_bytes_thumbnail_rgba(bytes, max_height)
+}
+
 /// Module adapter cho PdfCraft chạy nhúng trong một tab của NexOffice.
 pub struct PdfModule {
     app: PdfCraftApp,

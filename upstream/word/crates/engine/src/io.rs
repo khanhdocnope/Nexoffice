@@ -1180,3 +1180,11 @@ pub fn save_path_checked(
 pub fn decode_text(b: &[u8]) -> String {
     wordcraft_formats::txt::decode(b)
 }
+
+// nex: patch — expose page-1 PNG thumbnail helper for NexOffice Home Hub previews.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render_page_thumbnail_png(path: &std::path::Path, max_height: u32) -> Result<Vec<u8>, String> {
+    let doc = open_path(path)?;
+    let scale = (max_height as f32 / 792.0).clamp(0.18, 0.5);
+    crate::io_ext::render_png(&doc, 0, scale, &ExportOptions::default())
+}

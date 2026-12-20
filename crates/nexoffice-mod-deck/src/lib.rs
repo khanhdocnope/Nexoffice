@@ -135,6 +135,12 @@ fn map_save_result(result: Result<bool, String>) -> SaveOutcome {
     }
 }
 
+/// Tạo ảnh thu nhỏ slide 1 (RGBA8 premultiplied) cho tệp PowerPoint tại `path` để hiển thị trên Trang chủ.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render_deck_thumbnail(path: &Path, max_height: u32) -> Option<(u32, u32, Vec<u8>)> {
+    deckcraft_ui_egui::render_slide_thumbnail_rgba(path, max_height)
+}
+
 /// Module adapter cho DeckCraft chạy nhúng trong một tab của NexOffice.
 pub struct DeckModule {
     app: SlideApp,

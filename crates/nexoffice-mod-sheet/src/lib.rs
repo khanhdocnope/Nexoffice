@@ -14,6 +14,23 @@ use nexoffice_host::{ModuleKind, NexDocumentModule, SaveOutcome};
 
 pub use print::finish_pending_jobs as finish_pending_print_jobs;
 
+/// Xuất trang 1 của bảng tính tại `path` ra PDF trong bộ nhớ để host dựng ảnh xem trước Trang chủ.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render_sheet_preview_pdf(path: &Path) -> Option<Vec<u8>> {
+    const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_FILE_BYTES {
+        return None;
+    }
+    let name = path.file_name()?.to_string_lossy();
+    let bytes = std::fs::read(path).ok()?;
+    let (wb, _) = gridcraft_engine::io::open_bytes(&name, &bytes).ok()?;
+    let opts = gridcraft_engine::cmd::print::PrintOptions::default();
+    let lays = gridcraft_engine::cmd::print::layouts(&wb, &opts);
+    let pdf = gridcraft_engine::cmd::print::render_pdf(&wb, &lays, &name, "").ok()?;
+    (pdf.pages > 0).then_some(pdf.bytes)
+}
+
 pub struct SheetModule {
     app: SheetApp,
     title: String,

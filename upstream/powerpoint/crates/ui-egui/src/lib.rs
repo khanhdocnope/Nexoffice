@@ -273,6 +273,36 @@ pub struct SlideApp {
     shell_key: craft::ui::runtime::env::WindowKey,
 }
 
+// nex: patch — expose slide-1 RGBA8 thumbnail helper (premultiplied) for NexOffice Home Hub.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render_slide_thumbnail_rgba(path: &std::path::Path, max_height: u32) -> Option<(u32, u32, Vec<u8>)> {
+    const MAX_FILE_BYTES: u64 = 128 * 1024 * 1024;
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_FILE_BYTES || max_height == 0 {
+        return None;
+    }
+    let name = path.file_name()?.to_string_lossy();
+    let bytes = std::fs::read(path).ok()?;
+    let doc = deckcraft_engine::cmd::file::open_presentation(&name, &bytes).ok()?;
+    if doc.slides.is_empty() {
+        return None;
+    }
+    let w = doc.slide_size.width.max(1.0);
+    let h = doc.slide_size.height.max(1.0);
+    let scale = (f64::from(max_height) / h).clamp(0.05, 1.0);
+    let opts = deckcraft_render::RenderOpts {
+        scale,
+        size: Some(((w * scale).round().max(1.0) as u32, (h * scale).round().max(1.0) as u32)),
+        threads: 0,
+        ..Default::default()
+    };
+    let img = deckcraft_render::render_slide(&doc, 0, &opts);
+    if img.width == 0 || img.height == 0 || img.pixels.len() < (img.width as usize) * (img.height as usize) * 4 {
+        return None;
+    }
+    Some((img.width, img.height, img.pixels))
+}
+
 #[cfg(test)]
 mod animpane_tests;
 #[cfg(test)]

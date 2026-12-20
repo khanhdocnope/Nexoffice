@@ -127,6 +127,14 @@ fn load_user_fonts_once(fonts_dir: &Path) {
     *guard = Some(fonts_dir.to_path_buf());
 }
 
+/// Render a page-1 RGBA8 thumbnail (unmultiplied) for a Word document at `path` for Home Hub.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render_word_thumbnail(path: &Path, max_height: u32) -> Option<(u32, u32, Vec<u8>)> {
+    let png = wordcraft_engine::io::render_page_thumbnail_png(path, max_height).ok()?;
+    let icon = eframe::icon_data::from_png_bytes(&png).ok()?;
+    Some((icon.width, icon.height, icon.rgba))
+}
+
 /// One Word document tab hosted inside NexOffice.
 pub struct WordModule {
     app: WordApp,
@@ -253,6 +261,9 @@ impl WordModule {
             .with_host(host)
             .with_settings(settings.clone())
             .embedded();
+
+        // Hide upstream community link in embedded NexOffice tabs (offline-first, no ArtCraft branding).
+        app.ui.show_discord = false;
 
         if let Some(explicit_lang) = config.language.as_deref() {
             let _ = app.set_language(explicit_lang);

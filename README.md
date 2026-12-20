@@ -33,7 +33,7 @@
 ## Preview
 
 ### Home Hub
-Two-column workspace launcher defaulting to **Recent**, featuring pinned folders (hover to unpin with `×`), 4 quick-create document cards with vector icons (`W`, `X`, `P`, `PDF`), background PDF page-1 thumbnails, real-time search, format filter pills, single-item `×` / multi-select **Select** / **Clear all** history actions, and Grid / List modes.
+Two-column workspace launcher defaulting to **Recent**, featuring the NexOffice brand header, pinned folders (hover to unpin with `×`), 4 quick-create document cards with vector icons (`W`, `X`, `P`, `PDF`), background real page-1 / slide-1 previews for **Word, Excel, PowerPoint, and PDF**, real-time search, format filter pills, single-item `×` / multi-select **Select** / **Clear all** history actions, and Grid / List modes.
 
 ![NexOffice Home Hub](docs/images/home-hub-en.png)
 ![NexOffice Home Hub List Dark](docs/images/home-list-dark-en.png)
@@ -58,7 +58,7 @@ Color-coded document pills (Word blue, Excel green, PowerPoint orange, PDF red),
 - **Single-Instance IPC (Windows):** Launching a second file from Explorer or CLI hands the path over to the existing `NexOffice.exe` window via Named Pipe and brings it to focus.
 - **Bilingual UI & Vietnamese Typography:** Instant **Auto / VI / EN** switching, **Inter** (`OFL-1.1`) embedded across all UI font families (`Proportional`, `Monospace`, `ui`, `ui-bold`) with optional system fonts (`Segoe UI`, `Arial`, `Tahoma`), text scaling, and full IME / Telex input forwarding.
 - **Floating Settings & Windows Integration:** Searchable overlay modal (`Ctrl+,`) with **System / Light / Dark** themes, session restore toggle, and one-click **Open with › NexOffice** File Explorer integration (`HKCU`, no Admin needed).
-- **Real PDF Thumbnails & NSIS Installer:** Background worker renders page-1 PDF previews on Home Hub, and CI ships a bilingual per-user Windows installer (`NexOffice-Setup-windows-x64.exe`).
+- **Real Document Thumbnails & NSIS Installer:** Background worker renders page-1 / slide-1 previews for **Word, Excel, PowerPoint, and PDF** on Home Hub; CI ships a bilingual per-user Windows installer (`NexOffice-Setup-windows-x64.exe`).
 - **Offline-First:** Zero telemetry, auto-updaters, or background network calls. Optional PDF OCR models are installed strictly on user action (from a local directory or explicit online download).
 - **MCP / Automation CLI (`nexoffice-cli`):** Unified JSON-RPC / MCP tool host exposing `word.*`, `sheet.*`, `deck.*`, `pdf.*`, and `host.*` commands within configured read/write roots.
 
@@ -82,7 +82,7 @@ nexoffice/
 │   ├── excel/               # Spreadsheet engine & UI crates
 │   ├── powerpoint/          # Presentation engine & UI crates
 │   └── pdf/                 # PDF engine, OCR & UI crates
-├── patches/                 # Documented NexOffice adaptations (001–009)
+├── patches/                 # Documented NexOffice adaptations (001–012)
 ├── packaging/windows/       # Bilingual per-user NSIS installer (nexoffice.nsi)
 └── assets/app-icon/         # NexOffice PNG icon set & multi-size Windows .ico
 ```

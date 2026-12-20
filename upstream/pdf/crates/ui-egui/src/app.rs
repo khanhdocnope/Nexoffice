@@ -214,7 +214,8 @@ impl PdfCraftApp {
         let wake = wake_of(ctx);
         let clipboard = Clipboard::new(craft::platform::clipboard::SystemClipboard::new());
         let watch = craft::platform::watch::FileWatch::new(wake.clone());
-        let recovery_dir = settings_dir.as_ref().map(|dir| dir.join("recovery"));
+        // nex: patch — disable per-tab upstream recovery folder so new tabs don't collide or pop Recover Unsaved Work
+        let recovery_dir = None;
         let (intake, _) = FileIntake::new(wake.clone());
         let services = AppServices::new(wake.clone(), clipboard, recovery_dir, None, intake, watch);
         let (files, panels) = match scripted_saves {
@@ -1005,7 +1006,17 @@ pub fn render_pdf_thumbnail_rgba(path: &std::path::Path, max_height: u32) -> Opt
     if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_FILE_BYTES || max_height == 0 {
         return None;
     }
-    let bytes = Arc::new(std::fs::read(path).ok()?);
+    let bytes = std::fs::read(path).ok()?;
+    render_pdf_bytes_thumbnail_rgba(bytes, max_height)
+}
+
+// nex: patch — reuse PDF page-1 thumbnail renderer for in-memory PDF bytes (used by Excel previews).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render_pdf_bytes_thumbnail_rgba(bytes: Vec<u8>, max_height: u32) -> Option<(u32, u32, Vec<u8>)> {
+    if bytes.is_empty() || max_height == 0 {
+        return None;
+    }
+    let bytes = Arc::new(bytes);
     let mut renderer = pdfcraft_render::PageRenderer::new(bytes, pdfcraft_render::RenderConfig::default());
     if renderer.page_count() == 0 {
         return None;

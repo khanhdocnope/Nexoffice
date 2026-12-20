@@ -148,15 +148,41 @@ impl NexOfficeApp {
             let ext = path
                 .extension()
                 .and_then(std::ffi::OsStr::to_str)
-                .unwrap_or("");
-            if !ext.eq_ignore_ascii_case("pdf") {
-                return None;
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if ext == "pdf" {
+                let (w, h, rgba) = nexoffice_mod_pdf::render_pdf_thumbnail(path, 220)?;
+                return Some(egui::ColorImage::from_rgba_premultiplied(
+                    [w as usize, h as usize],
+                    &rgba,
+                ));
             }
-            let (w, h, rgba) = nexoffice_mod_pdf::render_pdf_thumbnail(path, 220)?;
-            Some(egui::ColorImage::from_rgba_premultiplied(
-                [w as usize, h as usize],
-                &rgba,
-            ))
+            if matches!(
+                ext.as_str(),
+                "docx" | "doc" | "dotx" | "dotm" | "dot" | "rtf" | "odt" | "md" | "txt"
+            ) {
+                let (w, h, rgba) = nexoffice_mod_word::render_word_thumbnail(path, 220)?;
+                return Some(egui::ColorImage::from_rgba_unmultiplied(
+                    [w as usize, h as usize],
+                    &rgba,
+                ));
+            }
+            if matches!(ext.as_str(), "pptx" | "ppt" | "odp") {
+                let (w, h, rgba) = nexoffice_mod_deck::render_deck_thumbnail(path, 220)?;
+                return Some(egui::ColorImage::from_rgba_premultiplied(
+                    [w as usize, h as usize],
+                    &rgba,
+                ));
+            }
+            if matches!(ext.as_str(), "xlsx" | "xlsm" | "xls" | "ods" | "csv") {
+                let pdf_bytes = nexoffice_mod_sheet::render_sheet_preview_pdf(path)?;
+                let (w, h, rgba) = nexoffice_mod_pdf::render_pdf_bytes_thumbnail(pdf_bytes, 220)?;
+                return Some(egui::ColorImage::from_rgba_premultiplied(
+                    [w as usize, h as usize],
+                    &rgba,
+                ));
+            }
+            None
         }));
 
         if let Some(ref server) = ipc_server {
