@@ -140,7 +140,7 @@ jobs:
 
   # Đăng bản build lên GitHub Releases (chỉ phụ thuộc job build, không chờ test):
   #   - push tag `v*`      -> release chính thức theo tag
-  #   - push lên `main`    -> prerelease `nightly` (được dời tới commit mới nhất)
+  #   - push lên `main`    -> release `nightly` (được dời tới commit mới nhất, không gắn prerelease để luôn đứng đầu)
   #   - pull request       -> không đăng
   release:
     name: Publish to Releases
@@ -236,13 +236,13 @@ jobs:
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --title "NexOffice $GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md
           gh release upload "$GITHUB_REF_NAME" dist/NexOffice-Setup-windows-x64.exe dist/NexOffice-windows-x64.zip dist/nexoffice.exe dist/SHA256SUMS.txt --clobber
-      - name: Publish nightly prerelease
+      - name: Publish nightly release
         if: github.ref == 'refs/heads/main'
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           BUILD_DATE="$(date -u +'%Y-%m-%d')"
           gh release delete nightly --cleanup-tag --yes || true
-          gh release create nightly --prerelease --target "$GITHUB_SHA" \
+          gh release create nightly --latest --target "$GITHUB_SHA" \
             --title "NexOffice Nightly ($BUILD_DATE · $SHORT_SHA)" \
             --notes-file RELEASE_NOTES.md \
             dist/NexOffice-Setup-windows-x64.exe dist/NexOffice-windows-x64.zip dist/nexoffice.exe dist/SHA256SUMS.txt
