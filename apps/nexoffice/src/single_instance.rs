@@ -115,7 +115,11 @@ mod win_pipe {
     const PIPE_TYPE_BYTE: u32 = 0x0000_0000;
     const PIPE_READMODE_BYTE: u32 = 0x0000_0000;
     const PIPE_WAIT: u32 = 0x0000_0000;
+    const PIPE_REJECT_REMOTE_CLIENTS: u32 = 0x0000_0008;
     const PIPE_UNLIMITED_INSTANCES: u32 = 255;
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_USER_CLASS: u32 = 1;
+    const SDDL_REVISION_1: u32 = 1;
     const ERROR_ACCESS_DENIED: u32 = 5;
     const ERROR_PIPE_BUSY: u32 = 231;
     const ERROR_PIPE_CONNECTED: u32 = 535;
@@ -124,9 +128,11 @@ mod win_pipe {
     #[allow(unsafe_code)]
     #[link(name = "kernel32")]
     unsafe extern "system" {
+        fn GetCurrentProcess() -> Handle;
         fn GetCurrentProcessId() -> u32;
         fn ProcessIdToSessionId(dwProcessId: u32, pSessionId: *mut u32) -> i32;
         fn GetLastError() -> u32;
+        fn LocalFree(hMem: Handle) -> Handle;
         fn CreateNamedPipeW(
             lpName: *const u16,
             dwOpenMode: u32,
@@ -156,6 +162,147 @@ mod win_pipe {
         ) -> i32;
         fn FlushFileBuffers(hFile: Handle) -> i32;
         fn CloseHandle(hObject: Handle) -> i32;
+    }
+
+    #[allow(unsafe_code)]
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn OpenProcessToken(
+            ProcessHandle: Handle,
+            DesiredAccess: u32,
+            TokenHandle: *mut Handle,
+        ) -> i32;
+        fn GetTokenInformation(
+            TokenHandle: Handle,
+            TokenInformationClass: u32,
+            TokenInformation: *mut c_void,
+            TokenInformationLength: u32,
+            ReturnLength: *mut u32,
+        ) -> i32;
+        fn ConvertSidToStringSidW(Sid: *mut c_void, StringSid: *mut *mut u16) -> i32;
+        fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            StringSecurityDescriptor: *const u16,
+            StringSDRevision: u32,
+            SecurityDescriptor: *mut *mut c_void,
+            SecurityDescriptorSize: *mut u32,
+        ) -> i32;
+    }
+
+    #[repr(C)]
+    struct SecurityAttributes {
+        n_length: u32,
+        lp_security_descriptor: *mut c_void,
+        b_inherit_handle: i32,
+    }
+
+    #[repr(C)]
+    struct SidAndAttributes {
+        sid: *mut c_void,
+        attributes: u32,
+    }
+
+    struct LocalMem(*mut c_void);
+
+    impl Drop for LocalMem {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: Con trỏ được cấp bởi Win32 LocalAlloc (SDDL / ConvertSidToStringSidW).
+                #[allow(unsafe_code)]
+                unsafe {
+                    let _ = LocalFree(self.0);
+                }
+            }
+        }
+    }
+
+    /// Đọc SID chuỗi của người dùng hiện tại để dựng DACL chỉ cho phép `SYSTEM` và chính user đó.
+    fn current_user_sid_string() -> Option<String> {
+        let mut token: Handle = std::ptr::null_mut();
+        // SAFETY: Truyền con trỏ stack hợp lệ `token`.
+        #[allow(unsafe_code)]
+        let ok = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) };
+        if ok == 0 || token.is_null() {
+            return None;
+        }
+        let _token_guard = PipeHandle(token);
+
+        let mut needed = 0u32;
+        // SAFETY: Lần gọi đầu với buffer null để lấy kích thước cần thiết.
+        #[allow(unsafe_code)]
+        unsafe {
+            let _ = GetTokenInformation(
+                token,
+                TOKEN_USER_CLASS,
+                std::ptr::null_mut(),
+                0,
+                &mut needed,
+            );
+        }
+        if needed == 0 {
+            return None;
+        }
+        let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
+        // SAFETY: `buf` căn chỉnh 8 byte và đủ chứa `needed` byte.
+        #[allow(unsafe_code)]
+        let ok = unsafe {
+            GetTokenInformation(
+                token,
+                TOKEN_USER_CLASS,
+                buf.as_mut_ptr().cast::<c_void>(),
+                needed,
+                &mut needed,
+            )
+        };
+        if ok == 0 {
+            return None;
+        }
+        // SAFETY: `TokenUser` bắt đầu bằng `SID_AND_ATTRIBUTES`.
+        #[allow(unsafe_code)]
+        let sid = unsafe { (*buf.as_ptr().cast::<SidAndAttributes>()).sid };
+        if sid.is_null() {
+            return None;
+        }
+        let mut str_sid: *mut u16 = std::ptr::null_mut();
+        // SAFETY: `sid` hợp lệ trong thời gian sống của `buf`.
+        #[allow(unsafe_code)]
+        let ok = unsafe { ConvertSidToStringSidW(sid, &mut str_sid) };
+        if ok == 0 || str_sid.is_null() {
+            return None;
+        }
+        let _sid_mem = LocalMem(str_sid.cast::<c_void>());
+        let mut len = 0usize;
+        // SAFETY: `str_sid` là chuỗi UTF-16 kết thúc bằng NUL từ Win32.
+        #[allow(unsafe_code)]
+        unsafe {
+            while *str_sid.add(len) != 0 {
+                len += 1;
+            }
+            let slice = std::slice::from_raw_parts(str_sid, len);
+            Some(String::from_utf16_lossy(slice))
+        }
+    }
+
+    fn owner_only_security_descriptor() -> Option<LocalMem> {
+        let user_sid = current_user_sid_string()?;
+        // Chỉ cho phép SYSTEM (SY) và chính user SID hiện tại truy cập named pipe.
+        let sddl = format!("D:P(A;;GA;;;SY)(A;;GA;;;{user_sid})");
+        let wide = to_wide_nul(&sddl);
+        let mut sd: *mut c_void = std::ptr::null_mut();
+        // SAFETY: `wide` kết thúc bằng NUL, `sd` là con trỏ stack hợp lệ.
+        #[allow(unsafe_code)]
+        let ok = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                wide.as_ptr(),
+                SDDL_REVISION_1,
+                &mut sd,
+                std::ptr::null_mut(),
+            )
+        };
+        if ok == 0 || sd.is_null() {
+            None
+        } else {
+            Some(LocalMem(sd))
+        }
     }
 
     struct PipeHandle(Handle);
@@ -210,18 +357,29 @@ mod win_pipe {
 
     fn try_create_first_pipe(pipe_name: &str) -> Result<PipeHandle, u32> {
         let wide = to_wide_nul(pipe_name);
-        // SAFETY: Chuỗi `wide` kết thúc bằng NUL, các tham số Win32 hợp lệ.
+        let sd_guard = owner_only_security_descriptor();
+        let mut sa = SecurityAttributes {
+            n_length: std::mem::size_of::<SecurityAttributes>() as u32,
+            lp_security_descriptor: sd_guard.as_ref().map_or(std::ptr::null_mut(), |m| m.0),
+            b_inherit_handle: 0,
+        };
+        let sa_ptr = if sd_guard.is_some() {
+            (&mut sa as *mut SecurityAttributes).cast::<c_void>()
+        } else {
+            std::ptr::null_mut()
+        };
+        // SAFETY: Chuỗi `wide` kết thúc bằng NUL, `sa_ptr` (nếu có) và `sd_guard` sống hết lời gọi.
         #[allow(unsafe_code)]
         let handle = unsafe {
             CreateNamedPipeW(
                 wide.as_ptr(),
                 PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
-                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                 PIPE_UNLIMITED_INSTANCES,
                 65536,
                 65536,
                 0,
-                std::ptr::null_mut(),
+                sa_ptr,
             )
         };
         if handle == INVALID_HANDLE_VALUE || handle.is_null() {

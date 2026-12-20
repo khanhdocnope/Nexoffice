@@ -11,9 +11,10 @@ at your option.
 Upstream & Third-Party Notices
 ================================================================================
 
-NexOffice unifies four clean-room, open-source Rust document engines and UI
-frontends inside a single desktop host (`nexoffice-host`). Each upstream module
-retains its original copyright, license, and attribution files:
+NexOffice unifies four open-source Rust document engines and UI frontends
+(derived from upstream MIT / Apache-2.0 projects) inside a single desktop host
+(`nexoffice-host`). Each upstream module retains its original copyright, license,
+and attribution files:
 
 1. Word module (`upstream/word/`)
    - Derived from WordCraft (Copyright (c) 2026 ArtCraft Team and the WordCraft contributors)
@@ -35,10 +36,11 @@ retains its original copyright, license, and attribution files:
    - License: MIT OR Apache-2.0
    - Notices & attributions: `upstream/pdf/NOTICE`, `upstream/pdf/ATTRIBUTION.md`, `upstream/pdf/ATTRIBUTION.toml`, `upstream/pdf/LICENSES.toml`, `upstream/pdf/licenses/`
 
-5. UI Framework & Windowing (`craft-libs`, `egui`, `winit`)
-   - Pinned git dependencies from https://github.com/storytold/craft-libs,
-     https://github.com/storytold/egui, and https://github.com/storytold/winit
-     under their respective MIT / Apache-2.0 licenses.
+5. UI Framework, Windowing & Support Crates (mirrored under `github.com/datanur/*`)
+   - Pinned immutable git revisions mirrored from upstream `storytold/*` repositories
+     into owner-controlled mirrors under `https://github.com/datanur/*`:
+     `libs`, `egui`, `winit`, `harfbuzz`, `winprint.rs`, and `integrations`
+     under their respective MIT / Apache-2.0 / BSD-3-Clause licenses.
 
 6. Bundled Host Font (`crates/nexoffice-host/assets/fonts/Inter-Regular.ttf`)
    - Inter Font Family — Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)

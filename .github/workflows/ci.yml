@@ -20,14 +20,14 @@ jobs:
         run: python3 scripts/check_deps_drift.py Cargo.lock
 
   license-check:
-    name: License check (cargo-deny)
+    name: License, source & advisory check (cargo-deny)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: License & advisory check
+      - name: License, source & advisory check
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          command: check licenses
+          command: check licenses sources advisories
 
   windows-check:
     name: Windows MSVC Check & Fmt

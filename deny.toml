@@ -37,18 +37,18 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# Shared UI, PDF components and spooler; Cargo.toml pins immutable revisions. craft-print pins
-# storytold's winprint fork (Windows printing, #1107) to an immutable revision of its own.
+# Shared UI, PDF components, shaping, integrations and Windows spooler.
+# NexOffice pins immutable revisions from user-controlled mirrors under `github.com/datanur/*`
+# (mirrored from upstream `github.com/storytold/*` to keep builds reproducible if upstream moves).
 allow-git = [
-    "https://github.com/storytold/craft-libs",
-    "https://github.com/storytold/winprint.rs",
-    # The reviewed egui 0.37 and winit 0.30.13 fork revisions (immutable pins in Cargo.toml).
-    "https://github.com/storytold/egui",
-    "https://github.com/storytold/winit",
+    "https://github.com/datanur/libs",
+    "https://github.com/datanur/egui.git",
+    "https://github.com/datanur/winit.git",
+    "https://github.com/datanur/harfbuzz.git",
+    "https://github.com/datanur/winprint.rs",
+    "https://github.com/datanur/integrations",
 ]
-# The framework crates reach vectorcraft (craft-svg's geometry and path ops) from the same
-# organisation, pinned by revision in Cargo.lock; any storytold repository is a first-party source.
-allow-org = { github = ["storytold"] }
+allow-org = { github = ["datanur"] }
 
 [advisories]
 yanked = "deny"

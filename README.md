@@ -19,7 +19,7 @@
 
 ## Overview
 
-**NexOffice** (`NexOffice.exe`) combines four clean-room Rust document engines and UI frontends into a single native desktop process using `egui` / `eframe`, unified by a custom multi-tab host shell (`nexoffice-host`) and a two-column **Home Hub**.
+**NexOffice** (`NexOffice.exe`) combines four open-source Rust document engines and UI frontends (derived from MIT / Apache-2.0 upstream projects) into a single native desktop process using `egui` / `eframe`, unified by a custom multi-tab host shell (`nexoffice-host`) and a two-column **Home Hub**.
 
 | Module | Document Types | Supported Formats | Workspace Path | Adapter Crate |
 | :--- | :--- | :--- | :--- | :--- |
@@ -39,7 +39,7 @@ Two-column workspace launcher defaulting to **Recent**, featuring pinned folders
 ![NexOffice Home Hub List Dark](docs/images/home-list-dark-en.png)
 
 ### Floating Settings Modal (Light & Dark)
-Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System / Light / Dark** themes, inner module theme sync (**Sync / Light / Dark / Independent**), Vietnamese-ready UI font & scale picker, Home Hub defaults (including **Show file path** on hover, off by default), Windows Explorer **Open with** registration (`HKCU`), and PDF OCR model management.
+Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System / Light / Dark** themes, inner module theme sync (**Sync / Light / Dark / Independent**), UI font & scale picker, Home Hub defaults (including **Show file path** on hover, off by default), Windows Explorer **Open with** registration (`HKCU`), and PDF OCR model management.
 
 ![NexOffice Settings Light](docs/images/settings-light-en.png)
 ![NexOffice Settings Dark](docs/images/settings-dark-en.png)
@@ -47,8 +47,8 @@ Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System /
 ### Unified Tab Strip (Light & Dark)
 Color-coded document pills (Word blue, Excel green, PowerPoint orange, PDF red), standalone `[×]` close buttons, `+` quick-create menu, and Settings gear.
 
-![NexOffice Tab Bar Dark](docs/images/tab-bar-dark.png)
-![NexOffice Tab Bar Light](docs/images/tab-bar.png)
+![NexOffice Tab Bar Dark](docs/images/tab-bar-dark-en.png)
+![NexOffice Tab Bar Light](docs/images/tab-bar-en.png)
 
 ---
 
@@ -59,7 +59,7 @@ Color-coded document pills (Word blue, Excel green, PowerPoint orange, PDF red),
 - **Bilingual UI & Vietnamese Typography:** Instant **Auto / VI / EN** switching, **Inter** (`OFL-1.1`) embedded across all UI font families (`Proportional`, `Monospace`, `ui`, `ui-bold`) with optional system fonts (`Segoe UI`, `Arial`, `Tahoma`), text scaling, and full IME / Telex input forwarding.
 - **Floating Settings & Windows Integration:** Searchable overlay modal (`Ctrl+,`) with **System / Light / Dark** themes, session restore toggle, and one-click **Open with › NexOffice** File Explorer integration (`HKCU`, no Admin needed).
 - **Real PDF Thumbnails & NSIS Installer:** Background worker renders page-1 PDF previews on Home Hub, and CI ships a bilingual per-user Windows installer (`NexOffice-Setup-windows-x64.exe`).
-- **Offline-First & Clean-Room:** Zero telemetry, auto-updaters, or background network calls. Optional PDF OCR models are installed strictly on user action (from a local directory or explicit online download).
+- **Offline-First:** Zero telemetry, auto-updaters, or background network calls. Optional PDF OCR models are installed strictly on user action (from a local directory or explicit online download).
 - **MCP / Automation CLI (`nexoffice-cli`):** Unified JSON-RPC / MCP tool host exposing `word.*`, `sheet.*`, `deck.*`, `pdf.*`, and `host.*` commands within configured read/write roots.
 
 ---

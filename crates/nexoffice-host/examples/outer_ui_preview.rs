@@ -27,12 +27,20 @@ impl NexDocumentModule for Mock {
     }
     fn logic(&mut self, _ctx: &egui::Context) {}
     fn ui(&mut self, ui: &mut egui::Ui) {
+        let is_en = std::env::var_os("NEX_EN").is_some();
         ui.add_space(12.0);
         ui.vertical_centered(|ui| {
-            ui.heading("Vùng nội dung của app con (mô phỏng)");
-            ui.label(
-                "Ribbon, canvas và thanh trạng thái của Word / Excel / PowerPoint / PDF nằm ở đây.",
-            );
+            if is_en {
+                ui.heading("Embedded document module area (mock)");
+                ui.label(
+                    "Word / Excel / PowerPoint / PDF ribbon, canvas, and status bar render here.",
+                );
+            } else {
+                ui.heading("Vùng nội dung của app con (mô phỏng)");
+                ui.label(
+                    "Ribbon, canvas và thanh trạng thái của Word / Excel / PowerPoint / PDF nằm ở đây.",
+                );
+            }
         });
     }
 }

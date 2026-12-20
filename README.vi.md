@@ -19,7 +19,7 @@
 
 ## Tổng quan
 
-**NexOffice** (`NexOffice.exe`) hợp nhất 4 engine xử lý tài liệu mã nguồn mở viết bằng Rust (`clean-room`) cùng giao diện `egui` / `eframe` vào một tiến trình desktop duy nhất, điều phối bởi host shell đa tab (`nexoffice-host`) và màn hình **Home Hub** 2 cột.
+**NexOffice** (`NexOffice.exe`) hợp nhất 4 engine xử lý tài liệu mã nguồn mở viết bằng Rust (dẫn xuất từ các dự án MIT / Apache-2.0) cùng giao diện `egui` / `eframe` vào một tiến trình desktop duy nhất, điều phối bởi host shell đa tab (`nexoffice-host`) và màn hình **Home Hub** 2 cột.
 
 | Phân hệ | Loại tài liệu | Định dạng hỗ trợ | Thư mục nguồn | Adapter Crate |
 | :--- | :--- | :--- | :--- | :--- |
