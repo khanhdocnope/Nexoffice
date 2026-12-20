@@ -124,12 +124,22 @@ fn main() -> eframe::Result {
                     }),
                 );
             }
-            let tabs = [
-                (ModuleKind::Word, "Báo cáo quý 3.docx", true),
-                (ModuleKind::Sheet, "Ngân sách 2027.xlsx", false),
-                (ModuleKind::Deck, "Kế hoạch kinh doanh.pptx", false),
-                (ModuleKind::Pdf, "Hợp đồng.pdf", false),
-            ];
+            let is_en_preview = std::env::var_os("NEX_EN").is_some();
+            let tabs = if is_en_preview {
+                [
+                    (ModuleKind::Word, "Q3 Report.docx", true),
+                    (ModuleKind::Sheet, "Budget 2027.xlsx", false),
+                    (ModuleKind::Deck, "Business Plan.pptx", false),
+                    (ModuleKind::Pdf, "Contract.pdf", false),
+                ]
+            } else {
+                [
+                    (ModuleKind::Word, "Báo cáo quý 3.docx", true),
+                    (ModuleKind::Sheet, "Ngân sách 2027.xlsx", false),
+                    (ModuleKind::Deck, "Kế hoạch kinh doanh.pptx", false),
+                    (ModuleKind::Pdf, "Hợp đồng.pdf", false),
+                ]
+            };
             let count: usize = std::env::var("NEX_TABS")
                 .ok()
                 .and_then(|v| v.parse().ok())

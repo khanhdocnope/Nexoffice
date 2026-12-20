@@ -137,7 +137,7 @@ impl HostUiFont {
         match self {
             Self::Inter => {
                 if is_en {
-                    "Inter (Built-in, Full Vietnamese)"
+                    "Inter (Built-in, Multilingual)"
                 } else {
                     "Inter (Nhúng sẵn, chuẩn Tiếng Việt)"
                 }

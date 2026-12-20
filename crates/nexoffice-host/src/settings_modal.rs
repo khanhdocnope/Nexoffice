@@ -650,14 +650,15 @@ fn render_appearance_tab(
         preview_frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(
-                egui::RichText::new(txt("Xem trước tiếng Việt:", "Vietnamese preview:"))
+                egui::RichText::new(txt("Xem trước tiếng Việt:", "Sample preview:"))
                     .size(11.0)
                     .color(pal.text_muted),
             );
             ui.label(
-                egui::RichText::new(
+                egui::RichText::new(txt(
                     "Trăm năm trong cõi người ta — Hợp chất chứa Nitrogen (Sửa gần đây • 123.456)",
-                )
+                    "The quick brown fox jumps over the lazy dog — Q3 Report (Recent • 123,456)",
+                ))
                 .size(13.5 * settings.ui_scale.factor())
                 .color(pal.text_strong),
             );
