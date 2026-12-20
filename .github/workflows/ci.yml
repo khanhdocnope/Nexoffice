@@ -70,10 +70,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 180
     env:
-      CARGO_BUILD_JOBS: 2
+      CARGO_BUILD_JOBS: 3
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_DEV_OPT_LEVEL: 0
+      CARGO_PROFILE_TEST_OPT_LEVEL: 0
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -84,10 +86,10 @@ jobs:
           key: windows-test
       - name: Build tests (no run)
         timeout-minutes: 90
-        run: cargo test --no-run --locked -p nexoffice-host -p nexoffice-mod-sheet -p nexoffice-mod-word -p nexoffice-mod-deck -p nexoffice-mod-pdf -p nexoffice-cli
+        run: cargo test --no-run --locked --config 'profile.dev.package."*".opt-level=0' -p nexoffice-host -p nexoffice-mod-sheet -p nexoffice-mod-word -p nexoffice-mod-deck -p nexoffice-mod-pdf -p nexoffice-cli
       - name: Run tests
         timeout-minutes: 75
-        run: cargo test --locked --no-fail-fast -p nexoffice-host -p nexoffice-mod-sheet -p nexoffice-mod-word -p nexoffice-mod-deck -p nexoffice-mod-pdf -p nexoffice-cli
+        run: cargo test --locked --no-fail-fast --config 'profile.dev.package."*".opt-level=0' -p nexoffice-host -p nexoffice-mod-sheet -p nexoffice-mod-word -p nexoffice-mod-deck -p nexoffice-mod-pdf -p nexoffice-cli
 
   # Build chạy SONG SONG với `windows-check` và `windows-test` (không `needs`, không chạy test) để có bản app sớm.
   build-nexoffice:
@@ -154,27 +156,93 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 30
       - uses: actions/download-artifact@v4
         with:
           name: nexoffice-windows-x64
           path: dist
-      - name: Package
+      - name: Package & generate release notes
         run: |
           cd dist
           zip -9 NexOffice-windows-x64.zip nexoffice.exe nexoffice-cli.exe
           sha256sum NexOffice-Setup-windows-x64.exe NexOffice-windows-x64.zip nexoffice.exe nexoffice-cli.exe > SHA256SUMS.txt
           ls -la
+          cd ..
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILD_DATE="$(date -u +'%Y-%m-%d')"
+          python3 - "$GITHUB_SHA" "$SHORT_SHA" "$BUILD_DATE" "$GITHUB_REPOSITORY" <<'PY'
+          import subprocess, sys
+          sha, short_sha, build_date, repo = sys.argv[1:5]
+          log = subprocess.check_output(
+              ["git", "log", "-n", "12", "--pretty=format:%h|%s"], text=True
+          ).strip().splitlines()
+          groups = {"Features": [], "Bug Fixes": [], "Other Changes": []}
+          for line in log:
+              if "|" not in line:
+                  continue
+              h, s = line.split("|", 1)
+              entry = f"- {s} ([`{h}`](https://github.com/{repo}/commit/{h}))"
+              low = s.lower()
+              if low.startswith("feat"):
+                  groups["Features"].append(entry)
+              elif low.startswith("fix"):
+                  groups["Bug Fixes"].append(entry)
+              else:
+                  groups["Other Changes"].append(entry)
+          changelog = []
+          for title, items in groups.items():
+              if items:
+                  changelog.append(f"### {title}\n" + "\n".join(items))
+          changes_md = "\n\n".join(changelog) if changelog else "- Automated build from `main`."
+          notes = f"""## NexOffice — `{short_sha}` ({build_date})
+
+          > Unified offline-first Rust office suite (**Word**, **Excel**, **PowerPoint**, **PDF**) in a single Windows window.
+          > *Automated build from `main` (commit `{sha}`).*
+
+          ---
+
+          ### Downloads (Windows x64)
+
+          | File | Description |
+          | :--- | :--- |
+          | **`NexOffice-Setup-windows-x64.exe`** | Recommended — bilingual per-user NSIS installer (`HKCU`, no Admin needed, Start Menu/Desktop shortcuts & **Open with** menu). |
+          | **`NexOffice-windows-x64.zip`** | Portable archive containing `nexoffice.exe` and `nexoffice-cli.exe`. |
+          | **`nexoffice.exe`** | Standalone desktop binary. |
+          | **`SHA256SUMS.txt`** | SHA-256 checksums for verification. |
+
+          ---
+
+          ### What's Changed
+
+          {changes_md}
+
+          ---
+
+          ### Verify Integrity (PowerShell)
+
+          ```powershell
+          Get-FileHash .\\NexOffice-Setup-windows-x64.exe -Algorithm SHA256
+          ```
+
+          Compare the hash with `SHA256SUMS.txt`. For documentation and screenshots, see [README](https://github.com/{repo}#readme).
+          """
+          with open("RELEASE_NOTES.md", "w", encoding="utf-8") as f:
+              f.write(notes)
+          PY
       - name: Publish tagged release
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "NexOffice $GITHUB_REF_NAME" --generate-notes
+            || gh release create "$GITHUB_REF_NAME" --title "NexOffice $GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md
           gh release upload "$GITHUB_REF_NAME" dist/NexOffice-Setup-windows-x64.exe dist/NexOffice-windows-x64.zip dist/nexoffice.exe dist/SHA256SUMS.txt --clobber
       - name: Publish nightly prerelease
         if: github.ref == 'refs/heads/main'
         run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILD_DATE="$(date -u +'%Y-%m-%d')"
           gh release delete nightly --cleanup-tag --yes || true
           gh release create nightly --prerelease --target "$GITHUB_SHA" \
-            --title "NexOffice nightly (${GITHUB_SHA::7})" \
-            --notes "Ban build tu dong tu commit $GITHUB_SHA tren main (khong chay test). Khong phai ban on dinh." \
+            --title "NexOffice Nightly ($BUILD_DATE · $SHORT_SHA)" \
+            --notes-file RELEASE_NOTES.md \
             dist/NexOffice-Setup-windows-x64.exe dist/NexOffice-windows-x64.zip dist/nexoffice.exe dist/SHA256SUMS.txt

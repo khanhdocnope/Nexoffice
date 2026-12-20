@@ -10,3 +10,4 @@ upstream/*.zip
 # OS / Editor
 .DS_Store
 Thumbs.db
+.agents/rules/readme-and-ci.md

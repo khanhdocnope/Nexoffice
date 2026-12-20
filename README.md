@@ -33,9 +33,15 @@
 ## Preview
 
 ### Home Hub
-Two-column workspace launcher with pinned folders, recent files, 4 quick-create document cards, real-time search, format filter pills, and Grid / List preview modes.
+Two-column workspace launcher defaulting to **Recent**, featuring pinned folders, 4 quick-create document cards with vector icons (`W`, `X`, `P`, `PDF`), background PDF page-1 thumbnails, real-time search, format filter pills, and Grid / List modes.
 
 ![NexOffice Home Hub](docs/images/home-hub.png)
+
+### Floating Settings Modal (Light & Dark)
+Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System / Light / Dark** themes, Vietnamese-ready UI font & scale picker, Home Hub defaults, Windows Explorer **Open with** registration (`HKCU`), and PDF OCR model management.
+
+![NexOffice Settings Light](docs/images/settings-light.png)
+![NexOffice Settings Dark](docs/images/settings-dark.png)
 
 ### Unified Tab Strip (Light & Dark)
 Color-coded document pills (Word blue, Excel green, PowerPoint orange, PDF red), standalone `[×]` close buttons, `+` quick-create menu, and Settings gear.
@@ -49,7 +55,9 @@ Color-coded document pills (Word blue, Excel green, PowerPoint orange, PDF red),
 
 - **Unified Single-Window Tab Shell:** Open Word, Excel, PowerPoint, and PDF files side by side with isolated `egui::Id` scopes, unsaved-change prompts on close/quit, and session persistence (`session.json`, `recent_files.json`, `folders.txt`).
 - **Single-Instance IPC (Windows):** Launching a second file from Explorer or CLI hands the path over to the existing `NexOffice.exe` window via Named Pipe and brings it to focus.
-- **Bilingual UI & Vietnamese Typography:** Instant **Auto / VI / EN** switching in Settings, paired with a bundled **Inter** (`OFL-1.1`) fallback font and full IME / Telex input forwarding.
+- **Bilingual UI & Vietnamese Typography:** Instant **Auto / VI / EN** switching, **Inter** (`OFL-1.1`) embedded across all UI font families (`Proportional`, `Monospace`, `ui`, `ui-bold`) with optional system fonts (`Segoe UI`, `Arial`, `Tahoma`), text scaling, and full IME / Telex input forwarding.
+- **Floating Settings & Windows Integration:** Searchable overlay modal (`Ctrl+,`) with **System / Light / Dark** themes, session restore toggle, and one-click **Open with › NexOffice** File Explorer integration (`HKCU`, no Admin needed).
+- **Real PDF Thumbnails & NSIS Installer:** Background worker renders page-1 PDF previews on Home Hub, and CI ships a bilingual per-user Windows installer (`NexOffice-Setup-windows-x64.exe`).
 - **Offline-First & Clean-Room:** Zero telemetry, auto-updaters, or background network calls. Optional PDF OCR models are installed strictly on user action (from a local directory or explicit online download).
 - **MCP / Automation CLI (`nexoffice-cli`):** Unified JSON-RPC / MCP tool host exposing `word.*`, `sheet.*`, `deck.*`, `pdf.*`, and `host.*` commands within configured read/write roots.
 
@@ -73,7 +81,8 @@ nexoffice/
 │   ├── excel/               # Spreadsheet engine & UI crates
 │   ├── powerpoint/          # Presentation engine & UI crates
 │   └── pdf/                 # PDF engine, OCR & UI crates
-├── patches/                 # Documented NexOffice adaptations (001–006)
+├── patches/                 # Documented NexOffice adaptations (001–008)
+├── packaging/windows/       # Bilingual per-user NSIS installer (nexoffice.nsi)
 └── assets/app-icon/         # NexOffice PNG icon set & multi-size Windows .ico
 ```
 
@@ -81,8 +90,8 @@ nexoffice/
 
 ## Getting Started
 
-### Download Prebuilt Binary
-Download the latest Windows x64 build from [GitHub Releases](https://github.com/khanhdocnope/Nexoffice/releases).
+### Download Prebuilt Binary / Installer
+Download the latest Windows x64 installer (`NexOffice-Setup-windows-x64.exe`) or portable zip (`NexOffice-windows-x64.zip`) from [GitHub Releases](https://github.com/khanhdocnope/Nexoffice/releases).
 
 ### Build from Source (Windows MSVC)
 

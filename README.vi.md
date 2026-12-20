@@ -33,9 +33,15 @@
 ## Xem trước giao diện
 
 ### Màn hình Home Hub
-Giao diện 2 cột gồm thanh bên (Tệp gần đây & Thư mục ghim), 4 thẻ tạo nhanh tài liệu, ô tìm kiếm, bộ lọc loại tệp và chế độ xem Lưới / Danh sách.
+Giao diện 2 cột mặc định mở mục **Gần đây**, gồm thanh bên (Tệp gần đây & Thư mục ghim), 4 thẻ **Tạo file Word / Excel / PowerPoint / PDF** với icon vector sắc nét, ảnh xem trước trang 1 PDF chạy nền, ô tìm kiếm, bộ lọc loại tệp và chế độ xem Lưới / Danh sách.
 
 ![NexOffice Home Hub](docs/images/home-hub.png)
+
+### Cửa sổ Cài đặt nổi (Sáng & Tối)
+Modal Cài đặt chi tiết dạng nổi (`Ctrl+,`) có thanh tìm kiếm danh mục bên trái, tùy chọn giao diện **Theo hệ thống / Sáng / Tối**, chọn phông chữ & cỡ chữ tiếng Việt ngoài app, mặc định Trang chủ, đăng ký **Open with** trên Windows Explorer (`HKCU`) và quản lý mô hình OCR.
+
+![NexOffice Settings Light](docs/images/settings-light.png)
+![NexOffice Settings Dark](docs/images/settings-dark.png)
 
 ### Thanh tab hợp nhất (Chế độ Tối & Sáng)
 Tab tài liệu dạng pill phân màu theo ứng dụng (Word xanh dương, Excel xanh lá, PowerPoint cam, PDF đỏ), nút đóng `[×]` tách pill, menu `+` tạo nhanh và nút cài đặt.
@@ -49,7 +55,9 @@ Tab tài liệu dạng pill phân màu theo ứng dụng (Word xanh dương, Exc
 
 - **Một cửa sổ — nhiều tab tài liệu:** Mở song song Word, Excel, PowerPoint, PDF với vùng `egui::Id` tách biệt, hộp thoại hỏi lưu khi đóng tab/thoát app và tự động khôi phục phiên (`session.json`, `recent_files.json`, `folders.txt`).
 - **Đơn tiến trình trên Windows (Single-Instance IPC):** Mở thêm tệp từ Explorer hoặc dòng lệnh sẽ tự chuyển đường dẫn sang cửa sổ `NexOffice.exe` đang chạy qua Named Pipe và đưa cửa sổ lên trước.
-- **Song ngữ & hỗ trợ tiếng Việt đầy đủ:** Chuyển nhanh **Tự động / VI / EN** trong mục Cài đặt, nhúng sẵn font dự phòng **Inter** (`OFL-1.1`) hiển thị chuẩn dấu tiếng Việt và chuyển tiếp đầy đủ sự kiện bộ gõ IME / Telex.
+- **Song ngữ & hỗ trợ tiếng Việt đầy đủ:** Chuyển nhanh **Tự động / VI / EN**, nhúng sẵn font **Inter** (`OFL-1.1`) cho toàn bộ họ font UI (`Proportional`, `Monospace`, `ui`, `ui-bold`) kèm tùy chọn font hệ thống (`Segoe UI`, `Arial`, `Tahoma`), chỉnh cỡ chữ và chuyển tiếp đầy đủ IME / Telex.
+- **Cài đặt nổi & tích hợp Windows Explorer:** Modal nổi (`Ctrl+,`) có ô tìm kiếm danh mục, chọn giao diện **Theo hệ thống / Sáng / Tối**, bật/tắt khôi phục phiên và đăng ký nhanh menu chuột phải **Open with › NexOffice** (`HKCU`, không cần quyền Admin).
+- **Ảnh preview PDF thật & bộ cài NSIS:** Luồng nền dựng ảnh thu nhỏ trang 1 PDF trên Trang chủ; CI đóng gói sẵn bộ cài Windows song ngữ per-user (`NexOffice-Setup-windows-x64.exe`).
 - **Ưu tiên ngoại tuyến (Offline-first):** Không telemetry, không trình tự cập nhật ngầm, không kết nối mạng ngoài ý muốn. Mô hình OCR cho PDF chỉ cài từ thư mục nội bộ hoặc tải về khi người dùng bấm đồng ý.
 - **CLI tự động hóa (`nexoffice-cli`):** Máy chủ MCP / JSON-RPC hợp nhất cung cấp các công cụ `word.*`, `sheet.*`, `deck.*`, `pdf.*` và `host.*` trong phạm vi thư mục đọc/ghi được cấp phép.
 
@@ -73,7 +81,8 @@ nexoffice/
 │   ├── excel/               # Engine & UI cho Excel
 │   ├── powerpoint/          # Engine & UI cho PowerPoint
 │   └── pdf/                 # Engine, OCR & UI cho PDF
-├── patches/                 # Tài liệu các bản vá thích nghi của NexOffice (001–006)
+├── patches/                 # Tài liệu các bản vá thích nghi của NexOffice (001–008)
+├── packaging/windows/       # Bộ cài NSIS song ngữ per-user (nexoffice.nsi)
 └── assets/app-icon/         # Bộ icon PNG & Windows .ico đa kích thước của NexOffice
 ```
 
@@ -81,8 +90,8 @@ nexoffice/
 
 ## Bắt đầu sử dụng
 
-### Tải bản dựng sẵn
-Tải tệp chạy Windows x64 mới nhất tại [GitHub Releases](https://github.com/khanhdocnope/Nexoffice/releases).
+### Tải bản cài đặt / bản dựng sẵn
+Tải bộ cài Windows x64 (`NexOffice-Setup-windows-x64.exe`) hoặc bản portable (`NexOffice-windows-x64.zip`) mới nhất tại [GitHub Releases](https://github.com/khanhdocnope/Nexoffice/releases).
 
 ### Biên dịch từ mã nguồn (Windows MSVC)
 
