@@ -262,6 +262,8 @@ pub struct NexHostState {
     /// Callback cài đặt mô hình OCR (PDF) khi người dùng bấm đồng ý.
     ocr_installer: Option<OcrInstallerFn>,
     ocr_modal_open: bool,
+    /// Bật chế độ cửa sổ không viền OS (tự vẽ nút `— □ ×`, vùng kéo & đổi kích thước).
+    frameless: bool,
 }
 
 impl Default for NexHostState {
@@ -295,7 +297,14 @@ impl Default for NexHostState {
             shell_integration: None,
             ocr_installer: None,
             ocr_modal_open: false,
+            frameless: false,
         }
+    }
+}
+
+impl NexHostState {
+    pub fn set_frameless(&mut self, enabled: bool) {
+        self.frameless = enabled;
     }
 }
 
@@ -904,8 +913,9 @@ impl NexHostState {
                         .map(|l| tab_strip::natural_width(ui, l))
                         .collect();
 
-                    // Chừa chỗ cho Home, nút "+", nút bánh răng bên phải và các khoảng cách.
-                    let tabs_max_w = (ui.available_width() - 177.0).max(120.0);
+                    // Chừa chỗ cho Home, nút "+", cụm nút bên phải và các khoảng cách.
+                    let right_reserve = if self.frameless { 295.0 } else { 177.0 };
+                    let tabs_max_w = (ui.available_width() - right_reserve).max(120.0);
                     let act = if showing_home {
                         usize::MAX
                     } else {
@@ -1057,111 +1067,143 @@ impl NexHostState {
                             }
                         });
 
+                        let is_maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let gear_resp = tab_strip::gear_button(ui, txt("Cài đặt", "Settings"));
-                            egui::Popup::menu(&gear_resp).show(|ui| {
-                                ui.set_min_width(232.0);
-                                if ui
-                                    .button(txt(
-                                        "Cài đặt chi tiết... (Ctrl+,)",
-                                        "Settings... (Ctrl+,)",
-                                    ))
-                                    .clicked()
-                                {
-                                    open_settings_modal = true;
-                                    ui.close();
-                                }
-                                ui.separator();
-                                ui.menu_button(
-                                    match self.settings.language {
-                                        HostLanguage::Auto => {
-                                            txt("Ngôn ngữ: Tự động", "Language: Auto")
-                                        }
-                                        HostLanguage::Vi => {
-                                            txt("Ngôn ngữ: Tiếng Việt", "Language: VI")
-                                        }
-                                        HostLanguage::En => {
-                                            txt("Ngôn ngữ: English", "Language: EN")
-                                        }
-                                    },
-                                    |ui| {
-                                        for (choice, vi, en) in [
-                                            (
-                                                HostLanguage::Auto,
-                                                "Tự động (Windows)",
-                                                "Auto (System)",
-                                            ),
-                                            (
-                                                HostLanguage::Vi,
-                                                "Tiếng Việt (VI)",
-                                                "Tiếng Việt (VI)",
-                                            ),
-                                            (HostLanguage::En, "English (EN)", "English (EN)"),
-                                        ] {
-                                            if ui
-                                                .selectable_label(
-                                                    self.settings.language == choice,
-                                                    txt(vi, en),
-                                                )
-                                                .clicked()
-                                            {
-                                                next_lang = Some(choice);
-                                                ui.close();
-                                            }
-                                        }
-                                    },
-                                );
-                                ui.menu_button(
-                                    match self.settings.theme {
-                                        HostTheme::System => {
-                                            txt("Giao diện: Theo hệ thống", "Theme: System")
-                                        }
-                                        HostTheme::Light => txt("Giao diện: Sáng", "Theme: Light"),
-                                        HostTheme::Dark => txt("Giao diện: Tối", "Theme: Dark"),
-                                    },
-                                    |ui| {
-                                        for (choice, vi, en) in [
-                                            (HostTheme::System, "Theo hệ thống", "System"),
-                                            (HostTheme::Light, "Sáng", "Light"),
-                                            (HostTheme::Dark, "Tối", "Dark"),
-                                        ] {
-                                            if ui
-                                                .selectable_label(
-                                                    self.settings.theme == choice,
-                                                    txt(vi, en),
-                                                )
-                                                .clicked()
-                                            {
-                                                next_theme = Some(choice);
-                                                ui.close();
-                                            }
-                                        }
-                                    },
-                                );
-                                if self.ocr_installer.is_some() {
-                                    ui.separator();
+                            if self.frameless {
+                                tab_strip::window_controls(ui, is_maximized, is_en);
+                                tab_strip::separator_tick(ui);
+                            }
+                            if !showing_home {
+                                let gear_resp =
+                                    tab_strip::gear_button(ui, txt("Cài đặt", "Settings"));
+                                egui::Popup::menu(&gear_resp).show(|ui| {
+                                    ui.set_min_width(232.0);
                                     if ui
                                         .button(txt(
-                                            "Cài mô hình OCR (PDF)...",
-                                            "Install PDF OCR Models...",
+                                            "Cài đặt chi tiết... (Ctrl+,)",
+                                            "Settings... (Ctrl+,)",
                                         ))
                                         .clicked()
                                     {
-                                        self.ocr_modal_open = true;
+                                        open_settings_modal = true;
                                         ui.close();
                                     }
-                                }
-                                if !self.recent_files.is_empty() {
                                     ui.separator();
-                                    if ui
-                                        .button(txt("Xóa danh sách gần đây", "Clear recent files"))
-                                        .clicked()
+                                    ui.menu_button(
+                                        match self.settings.language {
+                                            HostLanguage::Auto => {
+                                                txt("Ngôn ngữ: Tự động", "Language: Auto")
+                                            }
+                                            HostLanguage::Vi => {
+                                                txt("Ngôn ngữ: Tiếng Việt", "Language: VI")
+                                            }
+                                            HostLanguage::En => {
+                                                txt("Ngôn ngữ: English", "Language: EN")
+                                            }
+                                        },
+                                        |ui| {
+                                            for (choice, vi, en) in [
+                                                (
+                                                    HostLanguage::Auto,
+                                                    "Tự động (Windows)",
+                                                    "Auto (System)",
+                                                ),
+                                                (
+                                                    HostLanguage::Vi,
+                                                    "Tiếng Việt (VI)",
+                                                    "Tiếng Việt (VI)",
+                                                ),
+                                                (HostLanguage::En, "English (EN)", "English (EN)"),
+                                            ] {
+                                                if ui
+                                                    .selectable_label(
+                                                        self.settings.language == choice,
+                                                        txt(vi, en),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    next_lang = Some(choice);
+                                                    ui.close();
+                                                }
+                                            }
+                                        },
+                                    );
+                                    ui.menu_button(
+                                        match self.settings.theme {
+                                            HostTheme::System => {
+                                                txt("Giao diện: Theo hệ thống", "Theme: System")
+                                            }
+                                            HostTheme::Light => {
+                                                txt("Giao diện: Sáng", "Theme: Light")
+                                            }
+                                            HostTheme::Dark => txt("Giao diện: Tối", "Theme: Dark"),
+                                        },
+                                        |ui| {
+                                            for (choice, vi, en) in [
+                                                (HostTheme::System, "Theo hệ thống", "System"),
+                                                (HostTheme::Light, "Sáng", "Light"),
+                                                (HostTheme::Dark, "Tối", "Dark"),
+                                            ] {
+                                                if ui
+                                                    .selectable_label(
+                                                        self.settings.theme == choice,
+                                                        txt(vi, en),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    next_theme = Some(choice);
+                                                    ui.close();
+                                                }
+                                            }
+                                        },
+                                    );
+                                    if self.ocr_installer.is_some() {
+                                        ui.separator();
+                                        if ui
+                                            .button(txt(
+                                                "Cài mô hình OCR (PDF)...",
+                                                "Install PDF OCR Models...",
+                                            ))
+                                            .clicked()
+                                        {
+                                            self.ocr_modal_open = true;
+                                            ui.close();
+                                        }
+                                    }
+                                    if !self.recent_files.is_empty() {
+                                        ui.separator();
+                                        if ui
+                                            .button(txt(
+                                                "Xóa danh sách gần đây",
+                                                "Clear recent files",
+                                            ))
+                                            .clicked()
+                                        {
+                                            clear_recent = true;
+                                            ui.close();
+                                        }
+                                    }
+                                });
+                            }
+                            if self.frameless {
+                                let drag_rect = ui.available_rect_before_wrap();
+                                if drag_rect.width() > 4.0 {
+                                    let drag_resp = ui.interact(
+                                        drag_rect,
+                                        ui.make_persistent_id("nex_titlebar_drag"),
+                                        egui::Sense::click_and_drag(),
+                                    );
+                                    if drag_resp.drag_started_by(egui::PointerButton::Primary) {
+                                        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                                    } else if drag_resp
+                                        .double_clicked_by(egui::PointerButton::Primary)
                                     {
-                                        clear_recent = true;
-                                        ui.close();
+                                        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(
+                                            !is_maximized,
+                                        ));
                                     }
                                 }
-                            });
+                            }
                         });
                     });
                 });
@@ -1225,6 +1267,9 @@ impl NexHostState {
                         if home_actions.clear_recent {
                             clear_recent = true;
                         }
+                        if home_actions.open_settings {
+                            open_settings_modal = true;
+                        }
                     } else if let Some(tab) = self.tabs.get_mut(self.active_index) {
                         tab.module.set_parent_frame(frame);
                         // Phân vùng egui::Id theo TabId để tránh đụng Id giữa các module
@@ -1284,6 +1329,9 @@ impl NexHostState {
             self.show_settings_modal(&ctx, frame);
             self.show_close_prompt(&ctx);
             self.show_ocr_install_modal(&ctx, frame);
+            if self.frameless && !ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
+                tab_strip::window_resize_handles(&ctx);
+            }
             self.sync_window_title(&ctx);
         });
     }
@@ -1436,10 +1484,11 @@ impl NexHostState {
         };
         let mut answer: Option<CloseAnswer> = None;
         let is_en = self.effective_language() == "en";
+        let dark = ctx.theme() == egui::Theme::Dark;
         let (title_text, body_text, save_lbl, dont_save_lbl, cancel_lbl) = if is_en {
             (
                 "Save changes?",
-                format!("\"{title}\" has unsaved changes."),
+                format!("Your changes to \"{title}\" will be lost if you don't save them."),
                 "Save",
                 "Don't Save",
                 "Cancel",
@@ -1447,29 +1496,166 @@ impl NexHostState {
         } else {
             (
                 "Lưu thay đổi?",
-                format!("\"{title}\" có thay đổi chưa lưu."),
+                format!("Các thay đổi trong \"{title}\" sẽ bị mất nếu bạn không lưu lại."),
                 "Lưu",
                 "Không lưu",
                 "Hủy",
             )
         };
-        egui::Window::new(title_text)
-            .collapsible(false)
-            .resizable(false)
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            answer = Some(CloseAnswer::Cancel);
+        }
+
+        let scrim_col = if dark {
+            egui::Color32::from_black_alpha(125)
+        } else {
+            egui::Color32::from_rgba_unmultiplied(0x18, 0x20, 0x24, 88)
+        };
+        let card_bg = if dark {
+            egui::Color32::from_rgb(0x25, 0x2A, 0x33)
+        } else {
+            egui::Color32::WHITE
+        };
+        let border_col = if dark {
+            egui::Color32::from_rgb(0x3D, 0x46, 0x54)
+        } else {
+            egui::Color32::from_rgb(0xD8, 0xDE, 0xDC)
+        };
+        let text_strong = if dark {
+            egui::Color32::from_rgb(0xE8, 0xEB, 0xF0)
+        } else {
+            egui::Color32::from_rgb(0x20, 0x27, 0x2A)
+        };
+        let text_muted = if dark {
+            egui::Color32::from_rgb(0xA5, 0xAD, 0xBA)
+        } else {
+            egui::Color32::from_rgb(0x5B, 0x67, 0x6B)
+        };
+        let teal = if dark {
+            egui::Color32::from_rgb(0x1E, 0x8A, 0x78)
+        } else {
+            egui::Color32::from_rgb(0x16, 0x86, 0x75)
+        };
+        let danger_bg = if dark {
+            egui::Color32::from_rgb(0x3F, 0x22, 0x24)
+        } else {
+            egui::Color32::from_rgb(0xFE, 0xEC, 0xEC)
+        };
+        let danger_fg = if dark {
+            egui::Color32::from_rgb(0xF8, 0x71, 0x71)
+        } else {
+            egui::Color32::from_rgb(0xB9, 0x1C, 0x1C)
+        };
+        let danger_border = if dark {
+            egui::Color32::from_rgb(0x6E, 0x31, 0x35)
+        } else {
+            egui::Color32::from_rgb(0xF5, 0xB7, 0xB7)
+        };
+        let warn_bg = if dark {
+            egui::Color32::from_rgb(0x42, 0x35, 0x1A)
+        } else {
+            egui::Color32::from_rgb(0xFE, 0xF3, 0xC7)
+        };
+        let warn_fg = if dark {
+            egui::Color32::from_rgb(0xFB, 0xBF, 0x24)
+        } else {
+            egui::Color32::from_rgb(0xB4, 0x53, 0x09)
+        };
+
+        let screen = ctx.content_rect();
+        egui::Area::new(egui::Id::unique("nex_close_prompt_scrim"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let (rect, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
+                ui.painter().rect_filled(rect, 0.0, scrim_col);
+                if resp.clicked() {
+                    answer = Some(CloseAnswer::Cancel);
+                }
+            });
+
+        egui::Area::new(egui::Id::unique("nex_close_prompt_card"))
+            .order(egui::Order::Tooltip)
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
-                ui.label(body_text);
-                ui.horizontal(|ui| {
-                    if ui.button(save_lbl).clicked() {
-                        answer = Some(CloseAnswer::Save);
-                    }
-                    if ui.button(dont_save_lbl).clicked() {
-                        answer = Some(CloseAnswer::DontSave);
-                    }
-                    if ui.button(cancel_lbl).clicked() {
-                        answer = Some(CloseAnswer::Cancel);
-                    }
-                });
+                egui::Frame::new()
+                    .fill(card_bg)
+                    .stroke(egui::Stroke::new(1.0, border_col))
+                    .corner_radius(egui::CornerRadius::same(12))
+                    .shadow(egui::Shadow {
+                        offset: [0, 12],
+                        blur: 28,
+                        spread: 0,
+                        color: egui::Color32::from_black_alpha(if dark { 120 } else { 45 }),
+                    })
+                    .inner_margin(egui::Margin::same(22))
+                    .show(ui, |ui| {
+                        ui.set_width(376.0);
+                        ui.horizontal(|ui| {
+                            let (badge, _) = ui
+                                .allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::hover());
+                            ui.painter().circle_filled(badge.center(), 15.0, warn_bg);
+                            ui.painter().text(
+                                badge.center(),
+                                egui::Align2::CENTER_CENTER,
+                                "!",
+                                egui::FontId::proportional(18.0),
+                                warn_fg,
+                            );
+                            ui.add_space(6.0);
+                            ui.label(
+                                egui::RichText::new(title_text)
+                                    .size(16.5)
+                                    .strong()
+                                    .color(text_strong),
+                            );
+                        });
+                        ui.add_space(10.0);
+                        ui.label(egui::RichText::new(body_text).size(13.0).color(text_muted));
+                        ui.add_space(20.0);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            let save_btn = egui::Button::new(
+                                egui::RichText::new(save_lbl)
+                                    .size(13.0)
+                                    .strong()
+                                    .color(egui::Color32::WHITE),
+                            )
+                            .fill(teal)
+                            .stroke(egui::Stroke::NONE)
+                            .corner_radius(egui::CornerRadius::same(7))
+                            .min_size(egui::vec2(78.0, 32.0));
+                            if ui.add(save_btn).clicked() {
+                                answer = Some(CloseAnswer::Save);
+                            }
+
+                            let dont_save_btn = egui::Button::new(
+                                egui::RichText::new(dont_save_lbl)
+                                    .size(13.0)
+                                    .color(danger_fg),
+                            )
+                            .fill(danger_bg)
+                            .stroke(egui::Stroke::new(1.0, danger_border))
+                            .corner_radius(egui::CornerRadius::same(7))
+                            .min_size(egui::vec2(92.0, 32.0));
+                            if ui.add(dont_save_btn).clicked() {
+                                answer = Some(CloseAnswer::DontSave);
+                            }
+
+                            let cancel_btn = egui::Button::new(
+                                egui::RichText::new(cancel_lbl)
+                                    .size(13.0)
+                                    .color(text_strong),
+                            )
+                            .fill(egui::Color32::TRANSPARENT)
+                            .stroke(egui::Stroke::new(1.0, border_col))
+                            .corner_radius(egui::CornerRadius::same(7))
+                            .min_size(egui::vec2(74.0, 32.0));
+                            if ui.add(cancel_btn).clicked() {
+                                answer = Some(CloseAnswer::Cancel);
+                            }
+                        });
+                    });
             });
         match answer {
             Some(CloseAnswer::Save) => self.save_then_close(id, ctx),
@@ -1630,6 +1816,14 @@ impl NexHostState {
         }
         if self.tabs.iter().any(|t| t.module.is_dirty()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            // Đánh thức và đưa cửa sổ lên trước để hộp thoại "Lưu thay đổi?" luôn hiện rõ
+            // kể cả khi người dùng bấm đóng từ taskbar lúc cửa sổ đang thu nhỏ/ẩn.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                egui::UserAttentionType::Critical,
+            ));
+            ctx.request_repaint();
             self.quit_pending = true;
             self.advance_quit(ctx);
         }

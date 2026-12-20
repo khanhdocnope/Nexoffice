@@ -99,6 +99,7 @@ pub fn native_options(renderer: Renderer, choice: RendererChoice) -> NativeOptio
         .with_title("NexOffice")
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([800.0, 520.0])
+        .with_decorations(false)
         .with_drag_and_drop(true);
     if let Some(icon) = load_app_icon() {
         viewport = viewport.with_icon(Arc::new(icon));
@@ -253,6 +254,7 @@ mod tests {
         let opts = native_options(Renderer::Glow, RendererChoice::Glow);
         assert_eq!(opts.viewport.title.as_deref(), Some("NexOffice"));
         assert_eq!(opts.viewport.inner_size, Some(egui::vec2(1280.0, 800.0)));
+        assert_eq!(opts.viewport.decorations, Some(false));
         assert!(opts.viewport.icon.is_some());
     }
 

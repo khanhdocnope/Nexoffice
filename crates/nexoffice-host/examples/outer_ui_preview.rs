@@ -99,6 +99,9 @@ fn main() -> eframe::Result {
                 egui::Visuals::light()
             });
             let mut host = NexHostState::default();
+            if std::env::var_os("NEX_FRAMELESS").is_some() {
+                host.set_frameless(true);
+            }
             if let Some(ref data_dir) = demo_dir {
                 host.set_data_dir(Some(std::path::PathBuf::from(data_dir)));
             }
@@ -164,6 +167,8 @@ fn main() -> eframe::Result {
             }
             if std::env::var_os("NEX_VI").is_some() {
                 host.set_language(&cc.egui_ctx, nexoffice_host::HostLanguage::Vi);
+            } else if std::env::var_os("NEX_EN").is_some() {
+                host.set_language(&cc.egui_ctx, nexoffice_host::HostLanguage::En);
             }
             if dark {
                 let mut s = host.settings().clone();
@@ -178,6 +183,11 @@ fn main() -> eframe::Result {
                 let mut s = host.settings().clone();
                 s.home_view = nexoffice_host::HomeViewPref::List;
                 host.apply_settings(&cc.egui_ctx, s);
+            }
+            if std::env::var_os("NEX_CLOSE_PROMPT").is_some()
+                && let Some(id) = host.active_tab().map(|t| t.id)
+            {
+                host.request_close_tab(id);
             }
             if std::env::var_os("NEX_SETTINGS").is_some() {
                 if std::env::var("NEX_SETTINGS_TAB").as_deref() == Ok("appearance") {

@@ -6,7 +6,7 @@ use egui::{Align2, Color32, CornerRadius, FontId, Rect, Response, Sense, Stroke,
 
 use crate::ModuleKind;
 
-pub(crate) const TAB_HEIGHT: f32 = 26.0;
+pub(crate) const TAB_HEIGHT: f32 = 28.0;
 pub(crate) const MIN_WIDTH: f32 = 96.0;
 /// Phần cố định của một tab (thanh nhấn trái, lề pill, khoảng cách và nút đóng tách rời).
 const FIXED: f32 = 62.0;
@@ -51,18 +51,18 @@ fn active_pill_colors(kind: ModuleKind, dark: bool) -> (Color32, Color32) {
 /// Màu nền thanh tab trên cùng.
 pub(crate) fn bar_fill(dark: bool) -> Color32 {
     if dark {
-        Color32::from_rgb(0x1D, 0x21, 0x28)
+        Color32::from_rgb(0x1D, 0x21, 0x29)
     } else {
-        Color32::from_rgb(0xEA, 0xEE, 0xF2)
+        Color32::from_rgb(0xEA, 0xEC, 0xEB)
     }
 }
 
 /// Viền mảnh dưới thanh tab trên cùng.
 pub(crate) fn bar_border(dark: bool) -> Color32 {
     if dark {
-        Color32::from_rgb(0x2C, 0x32, 0x3C)
+        Color32::from_rgb(0x2F, 0x36, 0x42)
     } else {
-        Color32::from_rgb(0xDC, 0xE2, 0xE8)
+        Color32::from_rgb(0xDC, 0xE1, 0xDF)
     }
 }
 
@@ -71,7 +71,7 @@ pub(crate) fn bar_frame(style: &egui::Style) -> egui::Frame {
     egui::Frame::side_top_panel(style)
         .fill(bar_fill(dark))
         .stroke(Stroke::NONE)
-        .inner_margin(egui::Margin::symmetric(10, 5))
+        .inner_margin(egui::Margin::symmetric(10, 6))
 }
 
 #[derive(Default)]
@@ -428,20 +428,211 @@ pub(crate) fn gear_button(ui: &mut egui::Ui, tooltip: &str) -> Response {
         } else {
             Color32::from_rgb(0x47, 0x55, 0x69)
         };
-        let c = rect.center();
-        let teeth = 8;
-        let r_inner = 4.6_f32;
-        let r_outer = 6.6_f32;
-        let tooth_stroke = Stroke::new(1.7, color);
-        for i in 0..teeth {
-            let angle = (i as f32) * std::f32::consts::TAU / (teeth as f32);
-            let dir = vec2(angle.cos(), angle.sin());
-            painter.line_segment([c + dir * r_inner, c + dir * r_outer], tooth_stroke);
-        }
-        painter.circle_stroke(c, 4.6, Stroke::new(1.5, color));
-        painter.circle_stroke(c, 1.8, Stroke::new(1.3, color));
+        paint_gear_icon(painter, rect.center(), color);
     }
     resp.on_hover_text(tooltip)
+}
+
+pub(crate) fn paint_gear_icon(painter: &egui::Painter, c: egui::Pos2, color: Color32) {
+    let teeth = 8;
+    let r_inner = 4.6_f32;
+    let r_outer = 6.6_f32;
+    let tooth_stroke = Stroke::new(1.7, color);
+    for i in 0..teeth {
+        let angle = (i as f32) * std::f32::consts::TAU / (teeth as f32);
+        let dir = vec2(angle.cos(), angle.sin());
+        painter.line_segment([c + dir * r_inner, c + dir * r_outer], tooth_stroke);
+    }
+    painter.circle_stroke(c, 4.6, Stroke::new(1.5, color));
+    painter.circle_stroke(c, 1.8, Stroke::new(1.3, color));
+}
+
+/// Cụm nút điều khiển cửa sổ (Thu nhỏ, Phóng to/Khôi phục, Đóng) cho chế độ không viền OS.
+/// Vẽ theo thứ tự right-to-left (`×` nằm sát góc phải nhất).
+pub(crate) fn window_controls(ui: &mut egui::Ui, is_maximized: bool, is_en: bool) {
+    let dark = ui.visuals().dark_mode;
+    let btn_size = vec2(36.0, TAB_HEIGHT);
+    let fg = if dark {
+        Color32::from_rgb(0xCB, 0xD5, 0xE1)
+    } else {
+        Color32::from_rgb(0x47, 0x55, 0x69)
+    };
+    let hover_bg = if dark {
+        Color32::from_rgb(0x2B, 0x31, 0x3C)
+    } else {
+        Color32::from_rgb(0xDD, 0xE3, 0xEA)
+    };
+
+    // Đóng (Close)
+    let (close_rect, close_resp) = ui.allocate_exact_size(btn_size, Sense::click());
+    if ui.is_rect_visible(close_rect) {
+        let hovered = close_resp.hovered();
+        if hovered {
+            ui.painter()
+                .rect_filled(close_rect, PILL_RADIUS, Color32::from_rgb(0xDC, 0x26, 0x26));
+        }
+        let c = close_rect.center();
+        let d = 4.5;
+        let stroke = Stroke::new(1.4, if hovered { Color32::WHITE } else { fg });
+        ui.painter()
+            .line_segment([pos2(c.x - d, c.y - d), pos2(c.x + d, c.y + d)], stroke);
+        ui.painter()
+            .line_segment([pos2(c.x + d, c.y - d), pos2(c.x - d, c.y + d)], stroke);
+    }
+    if close_resp
+        .on_hover_text(if is_en { "Close" } else { "Đóng" })
+        .clicked()
+    {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    // Phóng to / Khôi phục (Maximize / Restore)
+    let (max_rect, max_resp) = ui.allocate_exact_size(btn_size, Sense::click());
+    if ui.is_rect_visible(max_rect) {
+        if max_resp.hovered() {
+            ui.painter().rect_filled(max_rect, PILL_RADIUS, hover_bg);
+        }
+        let c = max_rect.center();
+        let stroke = Stroke::new(1.3, fg);
+        if is_maximized {
+            let back = Rect::from_center_size(c + vec2(1.5, -1.5), vec2(7.5, 7.5));
+            let front = Rect::from_center_size(c + vec2(-1.5, 1.5), vec2(7.5, 7.5));
+            ui.painter()
+                .line_segment([back.left_top(), pos2(back.right(), back.top())], stroke);
+            ui.painter().line_segment(
+                [pos2(back.right(), back.top()), back.right_bottom()],
+                stroke,
+            );
+            ui.painter()
+                .rect_stroke(front, CornerRadius::ZERO, stroke, egui::StrokeKind::Middle);
+        } else {
+            let r = Rect::from_center_size(c, vec2(9.0, 9.0));
+            ui.painter()
+                .rect_stroke(r, CornerRadius::ZERO, stroke, egui::StrokeKind::Middle);
+        }
+    }
+    let max_tip = match (is_maximized, is_en) {
+        (true, true) => "Restore",
+        (true, false) => "Khôi phục",
+        (false, true) => "Maximize",
+        (false, false) => "Phóng to",
+    };
+    if max_resp.on_hover_text(max_tip).clicked() {
+        ui.ctx()
+            .send_viewport_cmd(egui::ViewportCommand::Maximized(!is_maximized));
+    }
+
+    // Thu nhỏ (Minimize)
+    let (min_rect, min_resp) = ui.allocate_exact_size(btn_size, Sense::click());
+    if ui.is_rect_visible(min_rect) {
+        if min_resp.hovered() {
+            ui.painter().rect_filled(min_rect, PILL_RADIUS, hover_bg);
+        }
+        let c = min_rect.center();
+        ui.painter().line_segment(
+            [pos2(c.x - 4.8, c.y), pos2(c.x + 4.8, c.y)],
+            Stroke::new(1.4, fg),
+        );
+    }
+    if min_resp
+        .on_hover_text(if is_en { "Minimize" } else { "Thu nhỏ" })
+        .clicked()
+    {
+        ui.ctx()
+            .send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+    }
+}
+
+/// Vùng kéo đổi kích thước ở 4 cạnh/4 góc khi cửa sổ không có viền OS và chưa phóng to.
+pub(crate) fn window_resize_handles(ctx: &egui::Context) {
+    let rect = ctx.content_rect();
+    let edge = 5.0_f32;
+    let corner = 10.0_f32;
+    let zones = [
+        (
+            "nw",
+            Rect::from_min_max(rect.min, pos2(rect.left() + corner, rect.top() + corner)),
+            egui::ResizeDirection::NorthWest,
+            egui::CursorIcon::ResizeNwSe,
+        ),
+        (
+            "ne",
+            Rect::from_min_max(
+                pos2(rect.right() - corner, rect.top()),
+                pos2(rect.right(), rect.top() + corner),
+            ),
+            egui::ResizeDirection::NorthEast,
+            egui::CursorIcon::ResizeNeSw,
+        ),
+        (
+            "sw",
+            Rect::from_min_max(
+                pos2(rect.left(), rect.bottom() - corner),
+                pos2(rect.left() + corner, rect.bottom()),
+            ),
+            egui::ResizeDirection::SouthWest,
+            egui::CursorIcon::ResizeNeSw,
+        ),
+        (
+            "se",
+            Rect::from_min_max(
+                pos2(rect.right() - corner, rect.bottom() - corner),
+                rect.max,
+            ),
+            egui::ResizeDirection::SouthEast,
+            egui::CursorIcon::ResizeNwSe,
+        ),
+        (
+            "n",
+            Rect::from_min_max(
+                pos2(rect.left() + corner, rect.top()),
+                pos2(rect.right() - corner, rect.top() + edge),
+            ),
+            egui::ResizeDirection::North,
+            egui::CursorIcon::ResizeVertical,
+        ),
+        (
+            "s",
+            Rect::from_min_max(
+                pos2(rect.left() + corner, rect.bottom() - edge),
+                pos2(rect.right() - corner, rect.bottom()),
+            ),
+            egui::ResizeDirection::South,
+            egui::CursorIcon::ResizeVertical,
+        ),
+        (
+            "w",
+            Rect::from_min_max(
+                pos2(rect.left(), rect.top() + corner),
+                pos2(rect.left() + edge, rect.bottom() - corner),
+            ),
+            egui::ResizeDirection::West,
+            egui::CursorIcon::ResizeHorizontal,
+        ),
+        (
+            "e",
+            Rect::from_min_max(
+                pos2(rect.right() - edge, rect.top() + corner),
+                pos2(rect.right(), rect.bottom() - corner),
+            ),
+            egui::ResizeDirection::East,
+            egui::CursorIcon::ResizeHorizontal,
+        ),
+    ];
+    for (name, zone, dir, cursor) in zones {
+        egui::Area::new(egui::Id::unique(("nex_win_resize_area", name)))
+            .order(egui::Order::Foreground)
+            .fixed_pos(zone.min)
+            .show(ctx, |ui| {
+                let (_, r) = ui.allocate_exact_size(zone.size(), Sense::drag());
+                if r.hovered() || r.dragged() {
+                    ctx.set_cursor_icon(cursor);
+                }
+                if r.drag_started_by(egui::PointerButton::Primary) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::BeginResize(dir));
+                }
+            });
+    }
 }
 
 /// Vẽ thanh phân cách mảnh đứng giữa `Home` và dải tab tài liệu.

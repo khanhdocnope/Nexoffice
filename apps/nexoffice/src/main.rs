@@ -34,6 +34,7 @@ impl NexOfficeApp {
         ipc_server: Option<single_instance::Server>,
     ) -> Self {
         let mut host = NexHostState::default();
+        host.set_frameless(true);
         host.set_data_dir(default_data_dir());
 
         host.register_opener(

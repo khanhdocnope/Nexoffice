@@ -241,6 +241,7 @@ pub(crate) struct HomeActions {
     pub remove_folder: Option<usize>,
     pub remove_recent: Vec<PathBuf>,
     pub clear_recent: bool,
+    pub open_settings: bool,
 }
 
 #[derive(Default)]
@@ -418,37 +419,37 @@ impl HomePalette {
         if dark {
             Self {
                 dark: true,
-                sidebar_bg: Color32::from_rgb(0x1E, 0x23, 0x2B),
-                canvas_bg: Color32::from_rgb(0x16, 0x1A, 0x20),
-                card_bg: Color32::from_rgb(0x22, 0x28, 0x31),
-                card_hover: Color32::from_rgb(0x2A, 0x31, 0x3C),
-                border: Color32::from_rgb(0x30, 0x37, 0x44),
-                text_strong: Color32::from_rgb(0xF1, 0xF5, 0xF9),
-                text: Color32::from_rgb(0xCB, 0xD5, 0xE1),
-                text_muted: Color32::from_rgb(0x94, 0xA3, 0xB8),
-                teal: Color32::from_rgb(0x0F, 0x76, 0x6E),
-                teal_hover: Color32::from_rgb(0x11, 0x8A, 0x80),
-                teal_soft: Color32::from_rgb(0x18, 0x3A, 0x37),
-                teal_text: Color32::from_rgb(0x5E, 0xEA, 0xD4),
-                seg_active_bg: Color32::from_rgb(0xF1, 0xF5, 0xF9),
-                seg_active_text: Color32::from_rgb(0x0F, 0x17, 0x2A),
+                sidebar_bg: Color32::from_rgb(0x1E, 0x22, 0x2A),
+                canvas_bg: Color32::from_rgb(0x17, 0x19, 0x1F),
+                card_bg: Color32::from_rgb(0x25, 0x2A, 0x33),
+                card_hover: Color32::from_rgb(0x2D, 0x33, 0x3E),
+                border: Color32::from_rgb(0x39, 0x41, 0x4D),
+                text_strong: Color32::from_rgb(0xE8, 0xEB, 0xF0),
+                text: Color32::from_rgb(0xCE, 0xD4, 0xDE),
+                text_muted: Color32::from_rgb(0xA5, 0xAD, 0xBA),
+                teal: Color32::from_rgb(0x1E, 0x8A, 0x78),
+                teal_hover: Color32::from_rgb(0x2F, 0xA5, 0x8F),
+                teal_soft: Color32::from_rgb(0x1C, 0x34, 0x30),
+                teal_text: Color32::from_rgb(0x38, 0xB7, 0xA0),
+                seg_active_bg: Color32::from_rgb(0xE8, 0xEB, 0xF0),
+                seg_active_text: Color32::from_rgb(0x17, 0x19, 0x1F),
             }
         } else {
             Self {
                 dark: false,
-                sidebar_bg: Color32::WHITE,
-                canvas_bg: Color32::from_rgb(0xF1, 0xF5, 0xF8),
+                sidebar_bg: Color32::from_rgb(0xFA, 0xFB, 0xFA),
+                canvas_bg: Color32::from_rgb(0xF4, 0xF5, 0xF4),
                 card_bg: Color32::WHITE,
-                card_hover: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-                border: Color32::from_rgb(0xE1, 0xE7, 0xED),
-                text_strong: Color32::from_rgb(0x0F, 0x17, 0x2A),
-                text: Color32::from_rgb(0x33, 0x41, 0x55),
-                text_muted: Color32::from_rgb(0x64, 0x74, 0x8B),
-                teal: Color32::from_rgb(0x0F, 0x76, 0x6E),
-                teal_hover: Color32::from_rgb(0x0D, 0x64, 0x5D),
-                teal_soft: Color32::from_rgb(0xDC, 0xEF, 0xE9),
-                teal_text: Color32::from_rgb(0x0F, 0x76, 0x6E),
-                seg_active_bg: Color32::from_rgb(0x18, 0x21, 0x2C),
+                card_hover: Color32::from_rgb(0xF0, 0xF3, 0xF2),
+                border: Color32::from_rgb(0xE1, 0xE6, 0xE4),
+                text_strong: Color32::from_rgb(0x20, 0x27, 0x2A),
+                text: Color32::from_rgb(0x36, 0x40, 0x44),
+                text_muted: Color32::from_rgb(0x66, 0x72, 0x76),
+                teal: Color32::from_rgb(0x16, 0x86, 0x75),
+                teal_hover: Color32::from_rgb(0x11, 0x76, 0x65),
+                teal_soft: Color32::from_rgb(0xDD, 0xF1, 0xEC),
+                teal_text: Color32::from_rgb(0x11, 0x76, 0x65),
+                seg_active_bg: Color32::from_rgb(0x20, 0x27, 0x2A),
                 seg_active_text: Color32::WHITE,
             }
         }
@@ -589,6 +590,41 @@ pub(crate) fn render_home_view(
                     actions.add_folder = true;
                 }
             }
+
+            // Nút Cài đặt ghim ở góc dưới bên trái thanh bên.
+            ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                let w = ui.available_width();
+                let (rect, resp) = ui.allocate_exact_size(vec2(w, 32.0), Sense::click());
+                if ui.is_rect_visible(rect) {
+                    let painter = ui.painter();
+                    if resp.hovered() {
+                        painter.rect_filled(rect, CornerRadius::same(7), pal.canvas_bg);
+                    }
+                    let fg = if resp.hovered() {
+                        pal.text_strong
+                    } else {
+                        pal.text_muted
+                    };
+                    tab_strip::paint_gear_icon(
+                        painter,
+                        pos2(rect.left() + 16.0, rect.center().y),
+                        fg,
+                    );
+                    painter.text(
+                        pos2(rect.left() + 34.0, rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        txt("Cài đặt", "Settings"),
+                        FontId::proportional(13.5),
+                        fg,
+                    );
+                }
+                if resp
+                    .on_hover_text(txt("Cài đặt (Ctrl+,)", "Settings (Ctrl+,)"))
+                    .clicked()
+                {
+                    actions.open_settings = true;
+                }
+            });
         },
     );
 
@@ -1411,14 +1447,18 @@ fn view_mode_toggle(ui: &mut egui::Ui, pal: &HomePalette, mode: &mut HomeViewMod
 
 fn preview_tint(kind: ModuleKind, dark: bool) -> Color32 {
     if dark {
-        let base = Color32::from_rgb(0x23, 0x29, 0x33);
-        return base.lerp_to_gamma(tab_strip::accent(kind), 0.20);
+        return match kind {
+            ModuleKind::Word => Color32::from_rgb(0x29, 0x37, 0x46),
+            ModuleKind::Sheet => Color32::from_rgb(0x29, 0x3B, 0x36),
+            ModuleKind::Deck => Color32::from_rgb(0x40, 0x34, 0x2F),
+            ModuleKind::Pdf => Color32::from_rgb(0x3B, 0x30, 0x36),
+        };
     }
     match kind {
-        ModuleKind::Word => Color32::from_rgb(0xE0, 0xE7, 0xFB),
-        ModuleKind::Sheet => Color32::from_rgb(0xD7, 0xEB, 0xDF),
-        ModuleKind::Deck => Color32::from_rgb(0xFB, 0xE5, 0xD8),
-        ModuleKind::Pdf => Color32::from_rgb(0xFA, 0xDE, 0xDF),
+        ModuleKind::Word => Color32::from_rgb(0xE3, 0xEA, 0xFB),
+        ModuleKind::Sheet => Color32::from_rgb(0xDD, 0xEF, 0xE5),
+        ModuleKind::Deck => Color32::from_rgb(0xF9, 0xE8, 0xDC),
+        ModuleKind::Pdf => Color32::from_rgb(0xF5, 0xE2, 0xE5),
     }
 }
 
@@ -1583,16 +1623,26 @@ fn document_grid_card(
         let stroke_color = if selected {
             pal.teal
         } else if resp.hovered() || close_hovered {
-            tab_strip::accent(entry.kind)
+            pal.border.lerp_to_gamma(pal.teal, 0.55)
         } else {
             pal.border
         };
         painter.rect(
             rect,
             CornerRadius::same(10),
-            pal.card_bg,
+            if selected {
+                pal.card_bg.lerp_to_gamma(pal.teal_soft, 0.35)
+            } else {
+                pal.card_bg
+            },
             Stroke::new(
-                if selected || resp.hovered() { 1.5 } else { 1.0 },
+                if selected {
+                    1.4
+                } else if resp.hovered() || close_hovered {
+                    1.2
+                } else {
+                    1.0
+                },
                 stroke_color,
             ),
             egui::StrokeKind::Inside,

@@ -9,7 +9,7 @@
 [![Rust](https://img.shields.io/badge/Rust-1.95%20(Edition%202024)-orange?logo=rust)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-blue)](LICENSE-MIT)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?logo=windows)](https://github.com/khanhdocnope/Nexoffice/releases)
-[![Release](https://img.shields.io/badge/Release-v0.1-0F766E)](https://github.com/khanhdocnope/Nexoffice/releases/tag/v0.1)
+[![Release](https://img.shields.io/badge/Release-v0.1.0-0F766E)](https://github.com/khanhdocnope/Nexoffice/releases/tag/v0.1.0)
 
 [English](README.md) | **Tiếng Việt**
 

@@ -9,7 +9,7 @@
 [![Rust](https://img.shields.io/badge/Rust-1.95%20(Edition%202024)-orange?logo=rust)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-blue)](LICENSE-MIT)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?logo=windows)](https://github.com/khanhdocnope/Nexoffice/releases)
-[![Release](https://img.shields.io/badge/Release-v0.1-0F766E)](https://github.com/khanhdocnope/Nexoffice/releases/tag/v0.1)
+[![Release](https://img.shields.io/badge/Release-v0.1.0-0F766E)](https://github.com/khanhdocnope/Nexoffice/releases/tag/v0.1.0)
 
 **English** | [Tiếng Việt](README.vi.md)
 
@@ -35,14 +35,14 @@
 ### Home Hub
 Two-column workspace launcher defaulting to **Recent**, featuring pinned folders (hover to unpin with `×`), 4 quick-create document cards with vector icons (`W`, `X`, `P`, `PDF`), background PDF page-1 thumbnails, real-time search, format filter pills, single-item `×` / multi-select **Select** / **Clear all** history actions, and Grid / List modes.
 
-![NexOffice Home Hub](docs/images/home-hub.png)
-![NexOffice Home Hub List Dark](docs/images/home-list-dark.png)
+![NexOffice Home Hub](docs/images/home-hub-en.png)
+![NexOffice Home Hub List Dark](docs/images/home-list-dark-en.png)
 
 ### Floating Settings Modal (Light & Dark)
 Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System / Light / Dark** themes, inner module theme sync (**Sync / Light / Dark / Independent**), Vietnamese-ready UI font & scale picker, Home Hub defaults (including **Show file path** on hover, off by default), Windows Explorer **Open with** registration (`HKCU`), and PDF OCR model management.
 
 ![NexOffice Settings Light](docs/images/settings-light.png)
-![NexOffice Settings Dark](docs/images/settings-dark.png)
+![NexOffice Settings Dark](docs/images/settings-dark-en.png)
 
 ### Unified Tab Strip (Light & Dark)
 Color-coded document pills (Word blue, Excel green, PowerPoint orange, PDF red), standalone `[×]` close buttons, `+` quick-create menu, and Settings gear.
