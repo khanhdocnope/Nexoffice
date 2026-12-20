@@ -342,6 +342,8 @@ pub(crate) fn show_settings_modal(
                     .layout(egui::Layout::top_down(egui::Align::Min)),
                 |ui| {
                     ui.set_width(body_inner.width());
+                    let body_fade = crate::motion::fade_progress(ui.ctx(), "settings_body", state.tab as u64);
+                    ui.set_opacity(crate::motion::content_opacity(body_fade));
                     let (heading, subtitle) = match state.tab {
                         SettingsTab::General => (
                             txt("Cài đặt chung", "General"),

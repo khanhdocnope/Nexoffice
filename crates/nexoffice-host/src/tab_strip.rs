@@ -116,65 +116,68 @@ pub(crate) fn fit_widths(natural: &[f32], avail: f32, min: f32) -> Vec<f32> {
 pub(crate) fn home_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
     let dark = ui.visuals().dark_mode;
     let font_id = egui::TextStyle::Button.resolve(ui.style());
-    let galley = ui.painter().layout_no_wrap(
-        label.to_owned(),
-        font_id,
-        if active {
-            if dark {
-                Color32::from_rgb(0xF8, 0xFA, 0xFC)
-            } else {
-                Color32::from_rgb(0x0F, 0x17, 0x2A)
-            }
-        } else if dark {
-            Color32::from_rgb(0xCB, 0xD5, 0xE1)
-        } else {
-            Color32::from_rgb(0x33, 0x41, 0x55)
-        },
+    let motion_secs = crate::motion::time(ui.ctx());
+    let anim_id = ui.scope_id().with("nexoffice_home_tab_anim");
+    let act_t = ui.ctx().animate_bool_with_time_and_easing(
+        anim_id.with("act"),
+        active,
+        motion_secs,
+        egui::emath::easing::cubic_out,
     );
+    let active_color = if dark {
+        Color32::from_rgb(0xF8, 0xFA, 0xFC)
+    } else {
+        Color32::from_rgb(0x0F, 0x17, 0x2A)
+    };
+    let inactive_color = if dark {
+        Color32::from_rgb(0xCB, 0xD5, 0xE1)
+    } else {
+        Color32::from_rgb(0x33, 0x41, 0x55)
+    };
+    let color = inactive_color.lerp_to_gamma(active_color, act_t);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font_id, color);
     let w = (galley.size().x + 22.0).max(56.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, TAB_HEIGHT), Sense::click());
     if ui.is_rect_visible(rect) {
+        let hov_t = ui.ctx().animate_bool_with_time_and_easing(
+            anim_id.with("hov"),
+            resp.hovered(),
+            motion_secs,
+            egui::emath::easing::cubic_out,
+        );
         let painter = ui.painter();
-        let (fill, stroke) = if active {
-            if dark {
+        let hover_alpha = hov_t * (1.0 - act_t);
+        if hover_alpha > 0.01 {
+            let hover_fill = if dark {
+                Color32::from_rgb(0x27, 0x2C, 0x35)
+            } else {
+                Color32::from_rgb(0xDD, 0xE3, 0xEA)
+            };
+            painter.rect_filled(rect, PILL_RADIUS, hover_fill.gamma_multiply(hover_alpha));
+        }
+        if act_t > 0.01 {
+            let (fill, border) = if dark {
                 (
                     Color32::from_rgb(0x2C, 0x33, 0x3E),
-                    Stroke::new(1.0, Color32::from_rgb(0x3A, 0x42, 0x4F)),
+                    Color32::from_rgb(0x3A, 0x42, 0x4F),
                 )
             } else {
-                (
-                    Color32::WHITE,
-                    Stroke::new(1.0, Color32::from_rgb(0xD5, 0xDC, 0xE4)),
-                )
-            }
-        } else if resp.hovered() {
-            (
-                if dark {
-                    Color32::from_rgb(0x27, 0x2C, 0x35)
-                } else {
-                    Color32::from_rgb(0xDD, 0xE3, 0xEA)
-                },
-                Stroke::NONE,
-            )
-        } else {
-            (Color32::TRANSPARENT, Stroke::NONE)
-        };
-        painter.rect(rect, PILL_RADIUS, fill, stroke, egui::StrokeKind::Inside);
+                (Color32::WHITE, Color32::from_rgb(0xD5, 0xDC, 0xE4))
+            };
+            painter.rect(
+                rect,
+                PILL_RADIUS,
+                fill.gamma_multiply(act_t),
+                Stroke::new(1.0, border.gamma_multiply(act_t)),
+                egui::StrokeKind::Inside,
+            );
+        }
         let text_pos = pos2(
             rect.center().x - galley.size().x / 2.0,
             rect.center().y - galley.size().y / 2.0,
         );
-        let color = if active {
-            if dark {
-                Color32::from_rgb(0xF8, 0xFA, 0xFC)
-            } else {
-                Color32::from_rgb(0x0F, 0x17, 0x2A)
-            }
-        } else if dark {
-            Color32::from_rgb(0xCB, 0xD5, 0xE1)
-        } else {
-            Color32::from_rgb(0x33, 0x41, 0x55)
-        };
         painter.galley(text_pos, galley, color);
     }
     resp.clicked()
@@ -196,13 +199,20 @@ pub(crate) fn tab(
     let dark = ui.visuals().dark_mode;
     let accent_color = accent(kind);
     let (active_fill, active_text) = active_pill_colors(kind, dark);
-    let text_color = if selected {
-        active_text
-    } else if dark {
+    let motion_secs = crate::motion::time(ui.ctx());
+    let anim_id = ui.scope_id().with(("nexoffice_tab_anim", id_salt));
+    let sel_t = ui.ctx().animate_bool_with_time_and_easing(
+        anim_id.with("sel"),
+        selected,
+        motion_secs,
+        egui::emath::easing::cubic_out,
+    );
+    let inactive_text = if dark {
         Color32::from_rgb(0xCB, 0xD5, 0xE1)
     } else {
         Color32::from_rgb(0x33, 0x41, 0x55)
     };
+    let text_color = inactive_text.lerp_to_gamma(active_text, sel_t);
 
     let (rect, resp) = ui.allocate_exact_size(vec2(width, TAB_HEIGHT), Sense::click());
     if reveal {
@@ -222,8 +232,14 @@ pub(crate) fn tab(
     );
     let hovered = resp.hovered() || close_resp.hovered();
     let show_close = selected || hovered;
+    let hov_t = ui.ctx().animate_bool_with_time_and_easing(
+        anim_id.with("hov"),
+        hovered,
+        motion_secs,
+        egui::emath::easing::cubic_out,
+    );
 
-    let left_offset = if selected { 7.0 } else { 0.0 };
+    let left_offset = 7.0 * sel_t;
     let pill_right = if show_close {
         close_rect.left() - 4.0
     } else {
@@ -236,11 +252,7 @@ pub(crate) fn tab(
             rect.bottom(),
         ),
     );
-    let text_left = if selected {
-        pill_rect.left() + 10.0
-    } else {
-        pill_rect.left() + 18.0
-    };
+    let text_left = pill_rect.left() + 18.0 - 8.0 * sel_t;
     let text_w = (pill_rect.right() - 8.0 - text_left).max(8.0);
 
     let mut job = egui::text::LayoutJob::simple_singleline(
@@ -256,33 +268,42 @@ pub(crate) fn tab(
 
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        if selected {
-            // Vạch màu dọc sát mép trái tab đang chọn
-            let bar =
-                Rect::from_center_size(pos2(rect.left() + 2.0, rect.center().y), vec2(2.5, 14.0));
+        // Nền hover mờ dần vào/ra, rồi nhường chỗ cho pill của tab đang chọn
+        let hover_alpha = hov_t * (1.0 - sel_t);
+        if hover_alpha > 0.01 {
+            let hover_fill = if dark {
+                Color32::from_rgb(0x27, 0x2C, 0x35)
+            } else {
+                Color32::from_rgb(0xDD, 0xE3, 0xEA)
+            };
+            painter.rect_filled(
+                pill_rect,
+                PILL_RADIUS,
+                hover_fill.gamma_multiply(hover_alpha),
+            );
+        }
+        if sel_t > 0.01 {
+            // Vạch màu dọc sát mép trái tab đang chọn: dài ra khi chọn
+            let bar = Rect::from_center_size(
+                pos2(rect.left() + 2.0, rect.center().y),
+                vec2(2.5, 14.0 * sel_t),
+            );
             painter.rect_filled(bar, CornerRadius::same(1), accent_color);
 
-            let border = accent_color.gamma_multiply(if dark { 0.48 } else { 0.32 });
+            let border = accent_color.gamma_multiply((if dark { 0.48 } else { 0.32 }) * sel_t);
             painter.rect(
                 pill_rect,
                 PILL_RADIUS,
-                active_fill,
+                active_fill.gamma_multiply(sel_t),
                 Stroke::new(1.0, border),
                 egui::StrokeKind::Inside,
             );
-        } else {
-            if hovered {
-                let hover_fill = if dark {
-                    Color32::from_rgb(0x27, 0x2C, 0x35)
-                } else {
-                    Color32::from_rgb(0xDD, 0xE3, 0xEA)
-                };
-                painter.rect_filled(pill_rect, PILL_RADIUS, hover_fill);
-            }
+        }
+        if sel_t < 0.99 {
             painter.circle_filled(
                 pos2(pill_rect.left() + 9.0, pill_rect.center().y),
                 2.5,
-                accent_color,
+                accent_color.gamma_multiply(1.0 - sel_t),
             );
         }
 

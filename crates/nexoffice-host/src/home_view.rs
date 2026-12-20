@@ -889,11 +889,22 @@ pub(crate) fn render_home_view(
 
             ui.add_space(16.0);
 
-            // 4. Lưới hoặc danh sách tài liệu
+            // 4. Lưới hoặc danh sách tài liệu (mờ dần khi đổi nguồn, bộ lọc hay kiểu hiển thị)
+            let docs_key = match state.source {
+                HomeSource::Recent => 0_u64,
+                HomeSource::Folder(i) => 1 + i as u64,
+            } * 100
+                + match state.filter {
+                    HomeFilter::All => 0_u64,
+                    HomeFilter::Kind(kind) => 1 + kind as u64,
+                } * 10
+                + state.view_mode as u64;
+            let docs_fade = crate::motion::fade_progress(ui.ctx(), "home_docs", docs_key);
             egui::ScrollArea::vertical()
                 .id_salt("nexoffice_home_docs_scroll")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
+                    ui.set_opacity(crate::motion::content_opacity(docs_fade));
                     if filtered.is_empty() {
                         ui.add_space(36.0);
                         ui.vertical_centered(|ui| {

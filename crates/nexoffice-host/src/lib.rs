@@ -88,6 +88,7 @@ impl ModuleKind {
 
 mod fonts;
 mod home_view;
+mod motion;
 mod settings_modal;
 mod tab_strip;
 
@@ -1238,6 +1239,13 @@ impl NexHostState {
                 self.notice = None;
             }
 
+            // Mờ dần khi đổi giữa Home và các tab (key 0 = Home, còn lại = id tab + 1)
+            let view_key = if showing_home {
+                0
+            } else {
+                self.tabs.get(self.active_index).map_or(0, |t| t.id.0 + 1)
+            };
+            let view_fade = motion::fade_progress(&ctx, "view", view_key);
             egui::CentralPanel::default()
                 .frame(egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin::ZERO))
                 .show(ui, |ui| {
@@ -1285,6 +1293,15 @@ impl NexHostState {
                         ui.push_id(tab.id.0, |ui| {
                             tab.module.ui(ui);
                         });
+                    }
+                    // Màn che mờ dần phủ lên nội dung (module tự vẽ nên không thể đổi độ mờ trực tiếp)
+                    let cover = (1.0 - view_fade) * 0.9;
+                    if cover > 0.01 {
+                        ui.painter().rect_filled(
+                            ui.max_rect(),
+                            egui::CornerRadius::ZERO,
+                            ui.visuals().panel_fill.gamma_multiply(cover),
+                        );
                     }
                 });
 
