@@ -269,6 +269,8 @@ pub struct NexHostState {
     ocr_downloader: Option<OcrDownloadFn>,
     /// Kênh nhận kết quả tải mô hình OCR từ luồng nền.
     ocr_rx: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    /// Thư mục chứa mô hình OCR (dùng kiểm tra trạng thái đã tải và mở bằng Explorer).
+    ocr_models_dir: Option<PathBuf>,
     ocr_modal_open: bool,
     /// Bật chế độ cửa sổ không viền OS (tự vẽ nút `— □ ×`, vùng kéo & đổi kích thước).
     frameless: bool,
@@ -308,6 +310,7 @@ impl Default for NexHostState {
             ocr_installer: None,
             ocr_downloader: None,
             ocr_rx: None,
+            ocr_models_dir: None,
             ocr_modal_open: false,
             frameless: false,
             missing_file_modal: None,
@@ -387,6 +390,17 @@ impl NexHostState {
         self.ocr_downloader = Some(downloader);
     }
 
+    pub fn set_ocr_models_dir(&mut self, dir: Option<PathBuf>) {
+        self.ocr_models_dir = dir;
+        self.refresh_ocr_installed();
+    }
+
+    fn refresh_ocr_installed(&mut self) {
+        self.settings_modal.ocr_installed = self.ocr_models_dir.as_ref().is_some_and(|dir| {
+            dir.join("text-detection.onnx").is_file() && dir.join("text-recognition.onnx").is_file()
+        });
+    }
+
     fn poll_ocr_download(&mut self, ctx: &egui::Context) {
         let Some(rx) = self.ocr_rx.as_ref() else {
             return;
@@ -394,11 +408,16 @@ impl NexHostState {
         match rx.try_recv() {
             Ok(res) => {
                 self.ocr_rx = None;
+                let ok = res.is_ok();
                 let msg = match &res {
                     Ok(m) | Err(m) => m.clone(),
                 };
                 self.notice = Some(msg);
                 self.settings_modal.ocr_status = Some(res);
+                if ok {
+                    self.settings_modal.ocr_installed = true;
+                    self.refresh_ocr_installed();
+                }
                 ctx.request_repaint();
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {
@@ -443,11 +462,16 @@ impl NexHostState {
         }
         if let Some(installer) = self.ocr_installer.as_ref() {
             let res = installer(action, frame);
+            let ok = res.is_ok();
             let msg = match &res {
                 Ok(m) | Err(m) => m.clone(),
             };
             self.notice = Some(msg);
             self.settings_modal.ocr_status = Some(res);
+            if ok {
+                self.settings_modal.ocr_installed = true;
+                self.refresh_ocr_installed();
+            }
         }
     }
 
@@ -470,6 +494,7 @@ impl NexHostState {
 
     pub fn open_settings_modal(&mut self) {
         self.settings_modal.open = true;
+        self.refresh_ocr_installed();
         if let Some(shell) = self.shell_integration.as_ref() {
             self.settings_modal.open_with_registered = Some(shell.is_open_with_registered());
         }
@@ -1457,6 +1482,7 @@ impl NexHostState {
             return;
         }
         let is_en = self.effective_language() == "en";
+        let ocr_installed = self.settings_modal.ocr_installed;
         let modal_actions = settings_modal::show_settings_modal(
             ctx,
             &mut self.settings_modal,
@@ -1468,6 +1494,9 @@ impl NexHostState {
                 has_folder_picker: self.folder_picker.is_some(),
                 has_ocr: self.ocr_installer.is_some() || self.ocr_downloader.is_some(),
                 ocr_busy: self.ocr_rx.is_some(),
+                ocr_installed,
+                has_ocr_models_dir: self.ocr_models_dir.is_some()
+                    && self.shell_integration.is_some(),
                 has_shell_integration: self.shell_integration.is_some(),
                 is_en,
             },
@@ -1492,6 +1521,16 @@ impl NexHostState {
         }
         if let Some(action) = modal_actions.ocr_action {
             self.trigger_ocr_action(ctx, action, frame);
+        }
+        if modal_actions.open_ocr_models_dir
+            && let (Some(shell), Some(dir)) = (
+                self.shell_integration.as_ref(),
+                self.ocr_models_dir.as_ref(),
+            )
+            && let Err(msg) = shell.open_data_dir(dir)
+        {
+            self.notice = Some(msg.clone());
+            self.settings_modal.ocr_status = Some(Err(msg));
         }
         if modal_actions.refresh_shell_status
             && let Some(shell) = self.shell_integration.as_ref()

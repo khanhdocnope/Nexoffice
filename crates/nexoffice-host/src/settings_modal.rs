@@ -74,6 +74,8 @@ pub(crate) struct SettingsModalState {
     pub open_with_registered: Option<bool>,
     /// Kết quả gần nhất của thao tác cài/tải mô hình OCR (hiển thị ngay trong modal).
     pub ocr_status: Option<Result<String, String>>,
+    /// Trạng thái bộ mô hình OCR đã tồn tại trong thư mục model (làm mới khi mở Cài đặt hoặc sau khi tải/cài).
+    pub ocr_installed: bool,
 }
 
 /// Các thao tác liên quan tới Windows Explorer ("Mở bằng / Open with") do tầng app đăng ký.
@@ -92,6 +94,8 @@ pub(crate) struct SettingsContext<'a> {
     pub has_folder_picker: bool,
     pub has_ocr: bool,
     pub ocr_busy: bool,
+    pub ocr_installed: bool,
+    pub has_ocr_models_dir: bool,
     pub has_shell_integration: bool,
     pub is_en: bool,
 }
@@ -104,6 +108,7 @@ pub(crate) struct SettingsActions {
     pub add_folder: bool,
     pub remove_folder: Option<usize>,
     pub ocr_action: Option<OcrInstallAction>,
+    pub open_ocr_models_dir: bool,
     pub register_open_with: bool,
     pub unregister_open_with: bool,
     pub open_data_dir: bool,
@@ -972,6 +977,35 @@ fn render_tools_tab(
                 .color(pal.text_muted),
         );
         ui.add_space(10.0);
+        if info.ocr_installed && !info.ocr_busy && !matches!(ocr_status, Some(Ok(_))) {
+            let is_dark = ui.visuals().dark_mode;
+            let (bg, border, fg) = if is_dark {
+                (
+                    Color32::from_rgb(0x13, 0x2E, 0x27),
+                    Color32::from_rgb(0x1E, 0x5E, 0x4E),
+                    Color32::from_rgb(0x6E, 0xE7, 0xB7),
+                )
+            } else {
+                (
+                    Color32::from_rgb(0xEC, 0xFD, 0xF5),
+                    Color32::from_rgb(0x6E, 0xE7, 0xB7),
+                    Color32::from_rgb(0x06, 0x5F, 0x46),
+                )
+            };
+            egui::Frame::NONE
+                .fill(bg)
+                .stroke(Stroke::new(1.0, border))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(egui::Margin::symmetric(10, 7))
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(txt("✓ Đã tải công cụ OCR", "✓ OCR tools downloaded"))
+                            .size(12.0)
+                            .color(fg),
+                    );
+                });
+            ui.add_space(8.0);
+        }
         ui.horizontal(|ui| {
             let can_act = info.has_ocr && !info.ocr_busy;
             if action_button(
@@ -983,7 +1017,22 @@ fn render_tools_tab(
             ) {
                 actions.ocr_action = Some(OcrInstallAction::InstallLocalDir);
             }
-            if can_act && primary_button(ui, pal, txt("Tải 1 lần (SHA-256)", "Download once")) {
+            if info.ocr_installed {
+                if action_button(ui, pal, txt("Tải lại", "Re-download"), can_act, false) {
+                    actions.ocr_action = Some(OcrInstallAction::DownloadOnline);
+                }
+                if action_button(
+                    ui,
+                    pal,
+                    txt("Mở thư mục model", "Open model folder"),
+                    info.has_ocr_models_dir,
+                    false,
+                ) {
+                    actions.open_ocr_models_dir = true;
+                }
+            } else if can_act
+                && primary_button(ui, pal, txt("Tải 1 lần (SHA-256)", "Download once"))
+            {
                 actions.ocr_action = Some(OcrInstallAction::DownloadOnline);
             }
             if info.ocr_busy {

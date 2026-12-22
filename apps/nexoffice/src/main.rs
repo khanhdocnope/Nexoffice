@@ -109,6 +109,7 @@ impl NexOfficeApp {
             dialog.pick_folder()
         }));
 
+        host.set_ocr_models_dir(ocr_models::default_models_dir());
         host.set_ocr_downloader(std::sync::Arc::new(|| {
             let Some(target_dir) = ocr_models::default_models_dir() else {
                 return Err("Không xác định được thư mục lưu mô hình OCR.".to_string());
