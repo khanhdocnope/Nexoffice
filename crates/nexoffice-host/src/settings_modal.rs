@@ -1115,7 +1115,7 @@ fn render_about_tab(ui: &mut egui::Ui, pal: &ModalPalette, is_en: bool) {
 
     setting_card(ui, pal, |ui| {
         ui.label(
-            egui::RichText::new("NexOffice 0.1.0")
+            egui::RichText::new("NexOffice 0.1.2")
                 .size(16.0)
                 .strong()
                 .color(pal.text_strong),

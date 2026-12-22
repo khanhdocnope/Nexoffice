@@ -123,7 +123,7 @@ jobs:
           } else {
             $makensis = "makensis"
           }
-          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $Matches[1] } else { "0.1.0-nightly" }
+          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $Matches[1] } else { "0.1.2-nightly" }
           $stage = (Resolve-Path "target/release").Path
           $out = Join-Path $stage "NexOffice-Setup-windows-x64.exe"
           & $makensis "/DVERSION=$ver" "/DSTAGE_DIR=$stage" "/DOUT_FILE=$out" "packaging/windows/nexoffice.nsi"

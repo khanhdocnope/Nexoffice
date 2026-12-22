@@ -6431,7 +6431,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nexoffice"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "eframe",
  "egui",
@@ -6446,7 +6446,7 @@ dependencies = [
 
 [[package]]
 name = "nexoffice-cli"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "base64 0.23.1",
  "craft-jsonrpc",
@@ -6463,7 +6463,7 @@ dependencies = [
 
 [[package]]
 name = "nexoffice-host"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "eframe",
  "egui",
@@ -6472,7 +6472,7 @@ dependencies = [
 
 [[package]]
 name = "nexoffice-mod-deck"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "craft",
  "deckcraft-engine",
@@ -6485,7 +6485,7 @@ dependencies = [
 
 [[package]]
 name = "nexoffice-mod-pdf"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "craft",
  "eframe",
@@ -6500,7 +6500,7 @@ dependencies = [
 
 [[package]]
 name = "nexoffice-mod-sheet"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "arboard",
  "craft-print",
@@ -6515,7 +6515,7 @@ dependencies = [
 
 [[package]]
 name = "nexoffice-mod-word"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "craft",
  "eframe",
