@@ -75,6 +75,24 @@ pub(crate) fn hover_t(ctx: &egui::Context, id: egui::Id, active: bool) -> f32 {
     ctx.animate_bool_with_time_and_easing(id, active, time(ctx), easing::cubic_out)
 }
 
+/// Làm mượt một giá trị số (`x`, `y`, `width`, …) theo thời gian thực của `egui`.
+pub(crate) fn smooth_f32(ctx: &egui::Context, id: egui::Id, target: f32) -> f32 {
+    let secs = time(ctx);
+    if secs <= 0.0 {
+        return target;
+    }
+    ctx.animate_value_with_time(id, target, secs)
+}
+
+/// Làm mượt hình chữ nhật chỉ báo (trượt đồng thời vị trí và kích thước).
+pub(crate) fn smooth_rect(ctx: &egui::Context, id: egui::Id, target: egui::Rect) -> egui::Rect {
+    let min_x = smooth_f32(ctx, id.with("x0"), target.min.x);
+    let min_y = smooth_f32(ctx, id.with("y0"), target.min.y);
+    let max_x = smooth_f32(ctx, id.with("x1"), target.max.x);
+    let max_y = smooth_f32(ctx, id.with("y1"), target.max.y);
+    egui::Rect::from_min_max(egui::pos2(min_x, min_y), egui::pos2(max_x, max_y))
+}
+
 /// Độ mờ của nội dung theo tiến độ: không bao giờ trắng hẳn để tránh nháy.
 pub(crate) fn content_opacity(fade: f32) -> f32 {
     0.08 + 0.92 * fade

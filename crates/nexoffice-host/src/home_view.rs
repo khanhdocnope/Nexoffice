@@ -1404,15 +1404,18 @@ fn filter_segmented_bar(
         .corner_radius(CornerRadius::same(8))
         .inner_margin(egui::Margin::same(3))
         .show(ui, |ui| {
+            let pill_slot = ui.painter().add(egui::Shape::Noop);
+            let mut active_rect: Option<Rect> = None;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 for (val, label) in items {
                     let active = *filter == val;
-                    let fg = if active {
-                        pal.seg_active_text
-                    } else {
-                        pal.text
-                    };
+                    let sel_t = crate::motion::hover_t(
+                        ui.ctx(),
+                        ui.scope_id().with(("nex_filter_txt", label)),
+                        active,
+                    );
+                    let fg = pal.text.lerp_to_gamma(pal.seg_active_text, sel_t);
                     let galley = ui.painter().layout_no_wrap(
                         label.to_owned(),
                         FontId::proportional(12.5),
@@ -1420,16 +1423,13 @@ fn filter_segmented_bar(
                     );
                     let w = (galley.size().x + 20.0).max(40.0);
                     let (rect, resp) = ui.allocate_exact_size(vec2(w, 26.0), Sense::click());
+                    if active {
+                        active_rect = Some(rect);
+                    }
                     if ui.is_rect_visible(rect) {
-                        let fill = if active {
-                            pal.seg_active_bg
-                        } else if resp.hovered() {
-                            pal.canvas_bg
-                        } else {
-                            Color32::TRANSPARENT
-                        };
-                        if fill != Color32::TRANSPARENT {
-                            ui.painter().rect_filled(rect, CornerRadius::same(6), fill);
+                        if !active && resp.hovered() {
+                            ui.painter()
+                                .rect_filled(rect, CornerRadius::same(6), pal.canvas_bg);
                         }
                         ui.painter().galley(
                             pos2(
@@ -1445,6 +1445,17 @@ fn filter_segmented_bar(
                     }
                 }
             });
+            if let Some(target) = active_rect {
+                let drawn = crate::motion::smooth_rect(
+                    ui.ctx(),
+                    ui.scope_id().with("nex_filter_pill"),
+                    target,
+                );
+                ui.painter().set(
+                    pill_slot,
+                    egui::Shape::rect_filled(drawn, CornerRadius::same(6), pal.seg_active_bg),
+                );
+            }
         });
 }
 
@@ -1455,25 +1466,24 @@ fn view_mode_toggle(ui: &mut egui::Ui, pal: &HomePalette, mode: &mut HomeViewMod
         .corner_radius(CornerRadius::same(8))
         .inner_margin(egui::Margin::same(3))
         .show(ui, |ui| {
+            let pill_slot = ui.painter().add(egui::Shape::Noop);
+            let mut active_rect: Option<Rect> = None;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 // List icon (right-to-left order means List is drawn first)
                 let (list_rect, list_resp) =
                     ui.allocate_exact_size(vec2(26.0, 24.0), Sense::click());
                 let list_active = *mode == HomeViewMode::List;
+                if list_active {
+                    active_rect = Some(list_rect);
+                }
+                let list_t = crate::motion::hover_t(
+                    ui.ctx(),
+                    ui.scope_id().with("nex_view_list_t"),
+                    list_active,
+                );
                 if ui.is_rect_visible(list_rect) {
-                    if list_active {
-                        ui.painter().rect_filled(
-                            list_rect,
-                            CornerRadius::same(5),
-                            pal.seg_active_bg,
-                        );
-                    }
-                    let c = if list_active {
-                        pal.seg_active_text
-                    } else {
-                        pal.text_muted
-                    };
+                    let c = pal.text_muted.lerp_to_gamma(pal.seg_active_text, list_t);
                     let stroke = Stroke::new(1.4, c);
                     for dy in [-3.5_f32, 0.0, 3.5] {
                         let y = list_rect.center().y + dy;
@@ -1501,19 +1511,16 @@ fn view_mode_toggle(ui: &mut egui::Ui, pal: &HomePalette, mode: &mut HomeViewMod
                 let (grid_rect, grid_resp) =
                     ui.allocate_exact_size(vec2(26.0, 24.0), Sense::click());
                 let grid_active = *mode == HomeViewMode::Grid;
+                if grid_active {
+                    active_rect = Some(grid_rect);
+                }
+                let grid_t = crate::motion::hover_t(
+                    ui.ctx(),
+                    ui.scope_id().with("nex_view_grid_t"),
+                    grid_active,
+                );
                 if ui.is_rect_visible(grid_rect) {
-                    if grid_active {
-                        ui.painter().rect_filled(
-                            grid_rect,
-                            CornerRadius::same(5),
-                            pal.seg_active_bg,
-                        );
-                    }
-                    let c = if grid_active {
-                        pal.seg_active_text
-                    } else {
-                        pal.text_muted
-                    };
+                    let c = pal.text_muted.lerp_to_gamma(pal.seg_active_text, grid_t);
                     let stroke = Stroke::new(1.2, c);
                     let cx = grid_rect.center().x;
                     let cy = grid_rect.center().y;
@@ -1533,6 +1540,17 @@ fn view_mode_toggle(ui: &mut egui::Ui, pal: &HomePalette, mode: &mut HomeViewMod
                     *mode = HomeViewMode::Grid;
                 }
             });
+            if let Some(target) = active_rect {
+                let drawn = crate::motion::smooth_rect(
+                    ui.ctx(),
+                    ui.scope_id().with("nex_view_pill"),
+                    target,
+                );
+                ui.painter().set(
+                    pill_slot,
+                    egui::Shape::rect_filled(drawn, CornerRadius::same(5), pal.seg_active_bg),
+                );
+            }
         });
 }
 

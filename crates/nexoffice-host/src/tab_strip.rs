@@ -195,6 +195,7 @@ pub(crate) fn tab(
     label: &str,
     width: f32,
     selected: bool,
+    dragging: bool,
     reveal: bool,
     close_hint: &str,
 ) -> TabOutput {
@@ -284,20 +285,33 @@ pub(crate) fn tab(
                 hover_fill.gamma_multiply(hover_alpha),
             );
         }
-        if sel_t > 0.01 {
+        if sel_t > 0.01 || dragging {
+            let drag_t = if dragging { 1.0 } else { 0.0 };
+            let strength = sel_t.max(drag_t);
+            if dragging {
+                painter.add(
+                    egui::epaint::Shadow {
+                        offset: [0, 3],
+                        blur: 10,
+                        spread: 0,
+                        color: Color32::from_black_alpha(if dark { 110 } else { 38 }),
+                    }
+                    .as_shape(pill_rect, PILL_RADIUS),
+                );
+            }
             // Vạch màu dọc sát mép trái tab đang chọn: dài ra khi chọn
             let bar = Rect::from_center_size(
                 pos2(rect.left() + 2.0, rect.center().y),
-                vec2(2.5, 14.0 * sel_t),
+                vec2(2.5, 14.0 * strength),
             );
             painter.rect_filled(bar, CornerRadius::same(1), accent_color);
 
-            let border = accent_color.gamma_multiply((if dark { 0.48 } else { 0.32 }) * sel_t);
+            let border = accent_color.gamma_multiply((if dark { 0.55 } else { 0.36 }) * strength);
             painter.rect(
                 pill_rect,
                 PILL_RADIUS,
-                active_fill.gamma_multiply(sel_t),
-                Stroke::new(1.0, border),
+                active_fill.gamma_multiply(strength),
+                Stroke::new(if dragging { 1.3 } else { 1.0 }, border),
                 egui::StrokeKind::Inside,
             );
         }

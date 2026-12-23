@@ -1180,6 +1180,7 @@ impl NexHostState {
                                                         &labels[idx],
                                                         widths[idx],
                                                         selected,
+                                                        self.dragging_tab == Some(tab.id),
                                                         selected && reveal,
                                                         txt("Đóng tab", "Close Tab"),
                                                     );

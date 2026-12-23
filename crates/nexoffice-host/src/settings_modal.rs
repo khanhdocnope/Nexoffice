@@ -276,6 +276,9 @@ pub(crate) fn show_settings_modal(
                         SettingsTab::About,
                     ];
                     let mut last_group = "";
+                    let nav_pill_slot = ui.painter().add(egui::Shape::Noop);
+                    let nav_bar_slot = ui.painter().add(egui::Shape::Noop);
+                    let mut active_nav_rect: Option<Rect> = None;
                     for tab in all_tabs {
                         let label = tab.label(is_en);
                         if !q.is_empty()
@@ -304,13 +307,39 @@ pub(crate) fn show_settings_modal(
                             last_group = grp;
                         }
                         let active = state.tab == tab;
-                        if nav_row(ui, &pal, tab, label, active) {
+                        let (clicked, row_rect) = nav_row(ui, &pal, tab, label, active);
+                        if active {
+                            active_nav_rect = Some(row_rect);
+                        }
+                        if clicked {
                             state.tab = tab;
                             if tab == SettingsTab::Windows {
                                 actions.refresh_shell_status = true;
                             }
                         }
                         ui.add_space(3.0);
+                    }
+                    if let Some(target) = active_nav_rect {
+                        let drawn = crate::motion::smooth_rect(
+                            ui.ctx(),
+                            Id::unique("nexoffice_settings_nav_pill"),
+                            target,
+                        );
+                        ui.painter().set(
+                            nav_pill_slot,
+                            egui::Shape::rect_filled(drawn, CornerRadius::same(8), pal.accent_soft),
+                        );
+                        ui.painter().set(
+                            nav_bar_slot,
+                            egui::Shape::rect_filled(
+                                Rect::from_min_size(
+                                    pos2(drawn.left() + 2.0, drawn.top() + 8.0),
+                                    vec2(3.0, (drawn.height() - 16.0).max(4.0)),
+                                ),
+                                CornerRadius::same(2),
+                                pal.accent,
+                            ),
+                        );
                     }
                 },
             );
@@ -1151,29 +1180,15 @@ fn nav_row(
     tab: SettingsTab,
     label: &str,
     active: bool,
-) -> bool {
+) -> (bool, Rect) {
     let w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 32.0), Sense::click());
     if ui.is_rect_visible(rect) {
-        let fill = if active {
-            pal.accent_soft
-        } else if resp.hovered() {
-            pal.card_hover
-        } else {
-            Color32::TRANSPARENT
-        };
-        if fill != Color32::TRANSPARENT {
-            ui.painter().rect_filled(rect, CornerRadius::same(8), fill);
+        if !active && resp.hovered() {
+            ui.painter()
+                .rect_filled(rect, CornerRadius::same(8), pal.card_hover);
         }
         let fg = if active { pal.accent_text } else { pal.text };
-        // Thanh chỉ thị trái nhỏ khi đang chọn
-        if active {
-            ui.painter().rect_filled(
-                Rect::from_min_size(pos2(rect.left() + 2.0, rect.top() + 8.0), vec2(3.0, 16.0)),
-                CornerRadius::same(2),
-                pal.accent,
-            );
-        }
         paint_nav_dot_icon(
             ui.painter(),
             pos2(rect.left() + 18.0, rect.center().y),
@@ -1188,7 +1203,7 @@ fn nav_row(
             fg,
         );
     }
-    resp.clicked()
+    (resp.clicked(), rect)
 }
 
 fn paint_nav_dot_icon(painter: &egui::Painter, c: egui::Pos2, tab: SettingsTab, fg: Color32) {

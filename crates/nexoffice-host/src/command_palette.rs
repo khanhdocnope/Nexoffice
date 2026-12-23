@@ -340,6 +340,8 @@ pub(crate) fn show(
                         .max_height(max_list_h)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
+                            let sel_slot = ui.painter().add(egui::Shape::Noop);
+                            let mut sel_rect: Option<Rect> = None;
                             for (idx, item) in items.iter().enumerate() {
                                 let selected = idx == state.selected;
                                 let (rect, row_resp) = ui.allocate_exact_size(
@@ -348,35 +350,60 @@ pub(crate) fn show(
                                 );
                                 if selected {
                                     ui.scroll_to_rect(rect, None);
+                                    sel_rect = Some(rect);
                                 }
                                 if ui.is_rect_visible(rect) {
-                                    let bg = if selected {
-                                        pal.teal_soft
-                                    } else if row_resp.hovered() {
-                                        pal.card_hover
-                                    } else {
-                                        egui::Color32::TRANSPARENT
-                                    };
-                                    ui.painter().rect_filled(rect, CornerRadius::same(8), bg);
+                                    if !selected && row_resp.hovered() {
+                                        ui.painter().rect_filled(
+                                            rect,
+                                            CornerRadius::same(8),
+                                            pal.card_hover,
+                                        );
+                                    }
                                     let badge_rect = Rect::from_min_size(
                                         pos2(rect.left() + 10.0, rect.center().y - 10.0),
-                                        vec2(42.0, 20.0),
+                                        vec2(44.0, 20.0),
                                     );
+                                    let kind_accent = match item.badge {
+                                        "DOCX" => Some(crate::tab_strip::accent(ModuleKind::Word)),
+                                        "XLSX" => Some(crate::tab_strip::accent(ModuleKind::Sheet)),
+                                        "PPTX" => Some(crate::tab_strip::accent(ModuleKind::Deck)),
+                                        "PDF" => Some(crate::tab_strip::accent(ModuleKind::Pdf)),
+                                        _ => None,
+                                    };
+                                    let (badge_bg, badge_fg) = if let Some(acc) = kind_accent {
+                                        if selected {
+                                            (acc, egui::Color32::WHITE)
+                                        } else {
+                                            (
+                                                acc.gamma_multiply(if pal.dark {
+                                                    0.26
+                                                } else {
+                                                    0.14
+                                                }),
+                                                if pal.dark {
+                                                    egui::Color32::from_rgb(0xF1, 0xF5, 0xF9)
+                                                } else {
+                                                    acc
+                                                },
+                                            )
+                                        }
+                                    } else if selected {
+                                        (pal.teal, egui::Color32::WHITE)
+                                    } else {
+                                        (pal.seg_bg, pal.text_muted)
+                                    };
                                     ui.painter().rect_filled(
                                         badge_rect,
                                         CornerRadius::same(5),
-                                        if selected { pal.teal } else { pal.seg_bg },
+                                        badge_bg,
                                     );
                                     ui.painter().text(
                                         badge_rect.center(),
                                         Align2::CENTER_CENTER,
                                         item.badge,
                                         FontId::proportional(10.0),
-                                        if selected {
-                                            egui::Color32::WHITE
-                                        } else {
-                                            pal.text_muted
-                                        },
+                                        badge_fg,
                                     );
                                     let tx = badge_rect.right() + 10.0;
                                     ui.painter().text(
@@ -402,7 +429,53 @@ pub(crate) fn show(
                                     state.close();
                                 }
                             }
+                            if let Some(target) = sel_rect {
+                                let drawn = crate::motion::smooth_rect(
+                                    ui.ctx(),
+                                    Id::unique("nexoffice_cmd_sel_pill"),
+                                    target,
+                                );
+                                ui.painter().set(
+                                    sel_slot,
+                                    egui::Shape::rect_filled(
+                                        drawn,
+                                        CornerRadius::same(8),
+                                        pal.teal_soft,
+                                    ),
+                                );
+                            }
                         });
+                    ui.add_space(6.0);
+                    let foot_sep = ui.available_rect_before_wrap();
+                    ui.painter().line_segment(
+                        [
+                            pos2(foot_sep.left(), foot_sep.top()),
+                            pos2(foot_sep.right(), foot_sep.top()),
+                        ],
+                        Stroke::new(1.0, pal.border),
+                    );
+                    ui.add_space(5.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        for (key, desc) in [
+                            ("↑↓", txt("Chọn", "Navigate")),
+                            ("Enter", txt("Mở", "Run")),
+                            ("Esc", txt("Đóng", "Close")),
+                        ] {
+                            egui::Frame::NONE
+                                .fill(pal.seg_bg)
+                                .stroke(Stroke::new(1.0, pal.border))
+                                .corner_radius(CornerRadius::same(4))
+                                .inner_margin(egui::Margin::symmetric(5, 1))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        egui::RichText::new(key).size(10.5).color(pal.text_strong),
+                                    );
+                                });
+                            ui.label(egui::RichText::new(desc).size(11.0).color(pal.text_muted));
+                            ui.add_space(6.0);
+                        }
+                    });
                 });
         });
 

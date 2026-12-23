@@ -6,8 +6,10 @@ use crate::{CloseAnswer, NexHostState, OcrInstallAction};
 impl NexHostState {
     pub(crate) fn show_missing_file_modal(&mut self, ctx: &egui::Context) {
         let Some(path) = self.missing_file_modal.clone() else {
+            crate::motion::reset(ctx, "missing_modal_open");
             return;
         };
+        let open_fade = crate::motion::enter_progress(ctx, "missing_modal_open");
         let mut close_modal = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let is_en = self.effective_language() == "en";
         let pal = Palette::of(ctx.theme() == egui::Theme::Dark);
@@ -51,15 +53,20 @@ impl NexHostState {
             .fixed_pos(screen.min)
             .show(ctx, |ui| {
                 let (rect, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
-                ui.painter().rect_filled(rect, 0.0, pal.backdrop);
+                ui.painter()
+                    .rect_filled(rect, 0.0, pal.backdrop.gamma_multiply(open_fade));
                 if resp.clicked() {
                     close_modal = true;
                 }
             });
         egui::Area::new(egui::Id::unique("nex_missing_file_card"))
             .order(egui::Order::Tooltip)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                egui::vec2(0.0, crate::motion::slide_y(open_fade, 12.0)),
+            )
             .show(ctx, |ui| {
+                ui.set_opacity(crate::motion::content_opacity(open_fade));
                 egui::Frame::new()
                     .fill(pal.card_bg)
                     .stroke(egui::Stroke::new(1.0, pal.border))
@@ -122,7 +129,11 @@ impl NexHostState {
     }
 
     pub(crate) fn show_close_prompt(&mut self, ctx: &egui::Context) {
-        let Some(id) = self.pending_close else { return };
+        let Some(id) = self.pending_close else {
+            crate::motion::reset(ctx, "close_prompt_open");
+            return;
+        };
+        let open_fade = crate::motion::enter_progress(ctx, "close_prompt_open");
         let Some(title) = self
             .tabs
             .iter()
@@ -173,7 +184,8 @@ impl NexHostState {
             .fixed_pos(screen.min)
             .show(ctx, |ui| {
                 let (rect, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
-                ui.painter().rect_filled(rect, 0.0, pal.backdrop);
+                ui.painter()
+                    .rect_filled(rect, 0.0, pal.backdrop.gamma_multiply(open_fade));
                 if resp.clicked() {
                     answer = Some(CloseAnswer::Cancel);
                 }
@@ -181,8 +193,12 @@ impl NexHostState {
 
         egui::Area::new(egui::Id::unique("nex_close_prompt_card"))
             .order(egui::Order::Tooltip)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                egui::vec2(0.0, crate::motion::slide_y(open_fade, 12.0)),
+            )
             .show(ctx, |ui| {
+                ui.set_opacity(crate::motion::content_opacity(open_fade));
                 egui::Frame::new()
                     .fill(pal.card_bg)
                     .stroke(egui::Stroke::new(1.0, pal.border))
