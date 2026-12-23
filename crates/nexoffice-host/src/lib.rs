@@ -86,11 +86,14 @@ impl ModuleKind {
     }
 }
 
+mod command_palette;
 mod fonts;
 mod home_view;
+mod modals;
 mod motion;
 mod settings_modal;
 mod tab_strip;
+mod theme;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TabId(pub u64);
@@ -252,6 +255,14 @@ pub struct NexHostState {
     /// Thư mục lưu tệp gần đây & phiên làm việc (`None` trong test mặc định).
     data_dir: Option<PathBuf>,
     recent_files: Vec<PathBuf>,
+    /// Danh sách tệp được ghim lên đầu Trang chủ (`pinned_files.txt`).
+    pinned_files: Vec<PathBuf>,
+    /// Ngăn xếp LIFO các tab vừa đóng có đường dẫn tệp (tối đa 10) phục vụ `Ctrl+Shift+T`.
+    closed_tabs: Vec<PathBuf>,
+    /// Trạng thái Command Palette (`Ctrl+K` / `Ctrl+P`).
+    command_palette: command_palette::CommandPaletteState,
+    /// Tab đang được kéo để đổi thứ tự trên thanh tab.
+    dragging_tab: Option<TabId>,
     suppress_session_save: bool,
     /// Tiêu đề cửa sổ đã gửi lần cuối để tránh gửi `ViewportCommand::Title` lặp mỗi khung hình.
     last_window_title: Option<String>,
@@ -301,6 +312,10 @@ impl Default for NexHostState {
             tab_bar_rect: None,
             data_dir: None,
             recent_files: Vec::new(),
+            pinned_files: Vec::new(),
+            closed_tabs: Vec::new(),
+            command_palette: command_palette::CommandPaletteState::default(),
+            dragging_tab: None,
             suppress_session_save: false,
             last_window_title: None,
             settings: HostSettings::default(),
@@ -514,6 +529,7 @@ impl NexHostState {
         self.data_dir = dir;
         if let Some(ref dir) = self.data_dir {
             self.recent_files = persistence::load_recent_from(dir);
+            self.pinned_files = persistence::load_pinned_files(dir);
             self.settings = persistence::load_settings_from(dir);
             self.applied_theme = None;
             self.home
@@ -605,6 +621,47 @@ impl NexHostState {
 
     pub fn recent_files(&self) -> &[PathBuf] {
         &self.recent_files
+    }
+
+    pub fn pinned_files(&self) -> &[PathBuf] {
+        &self.pinned_files
+    }
+
+    pub fn toggle_pin_recent(&mut self, path: &Path) {
+        if let Some(pos) = self.pinned_files.iter().position(|p| p == path) {
+            self.pinned_files.remove(pos);
+        } else {
+            self.pinned_files.insert(0, path.to_path_buf());
+        }
+        if let Some(ref dir) = self.data_dir {
+            let _ = persistence::save_pinned_files(dir, &self.pinned_files);
+        }
+    }
+
+    /// Đổi vị trí tab `from` sang `to` nhưng vẫn giữ nguyên tab đang hoạt động.
+    pub fn move_tab(&mut self, from: usize, to: usize) {
+        let len = self.tabs.len();
+        if from >= len || to >= len || from == to {
+            return;
+        }
+        let active_id = self.tabs.get(self.active_index).map(|t| t.id);
+        let tab = self.tabs.remove(from);
+        self.tabs.insert(to, tab);
+        if let Some(id) = active_id
+            && let Some(pos) = self.tabs.iter().position(|t| t.id == id)
+        {
+            self.active_index = pos;
+        }
+        let _ = self.save_session();
+    }
+
+    /// Mở lại tab có đường dẫn tệp vừa đóng gần nhất (`Ctrl+Shift+T`).
+    pub fn reopen_last_closed_tab(&mut self, ctx: &egui::Context) -> Result<Option<TabId>, String> {
+        let Some(path) = self.closed_tabs.pop() else {
+            return Ok(None);
+        };
+        let id = self.open_path(ctx, &path)?;
+        Ok(Some(id))
     }
 
     pub fn remove_recent_paths(&mut self, paths: &[PathBuf]) {
@@ -920,15 +977,32 @@ impl NexHostState {
         let next_tab = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Tab);
 
         let settings_key = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Comma);
+        let cmd_k = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::K);
+        let cmd_p = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::P);
+        let reopen_key = egui::KeyboardShortcut::new(
+            egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+            egui::Key::T,
+        );
         if ctx.input_mut(|i| i.consume_shortcut(&settings_key)) {
+            self.command_palette.close();
             if self.settings_modal.open {
                 self.settings_modal.open = false;
             } else {
                 self.open_settings_modal();
             }
         }
-        if self.settings_modal.open {
+        if !self.settings_modal.open
+            && ctx.input_mut(|i| i.consume_shortcut(&cmd_k) || i.consume_shortcut(&cmd_p))
+        {
+            self.command_palette.toggle();
+        }
+        if self.settings_modal.open || self.command_palette.open {
             return;
+        }
+        if ctx.input_mut(|i| i.consume_shortcut(&reopen_key))
+            && let Err(e) = self.reopen_last_closed_tab(ctx)
+        {
+            self.notice = Some(e);
         }
         if ctx.input_mut(|i| i.consume_shortcut(&open)) {
             self.trigger_open_picker(ctx, frame);
@@ -1091,6 +1165,11 @@ impl NexHostState {
                                         .show(ui, |ui| {
                                             ui.horizontal(|ui| {
                                                 ui.spacing_mut().item_spacing.x = 4.0;
+                                                let pointer_x = ui
+                                                    .input(|i| i.pointer.hover_pos())
+                                                    .map(|p| p.x);
+                                                let mut swap_req: Option<(usize, usize)> = None;
+                                                let mut drag_done = false;
                                                 for (idx, tab) in self.tabs.iter().enumerate() {
                                                     let selected =
                                                         !showing_home && idx == self.active_index;
@@ -1104,12 +1183,43 @@ impl NexHostState {
                                                         selected && reveal,
                                                         txt("Đóng tab", "Close Tab"),
                                                     );
+                                                    if out.drag_started {
+                                                        self.dragging_tab = Some(tab.id);
+                                                    }
+                                                    if out.drag_stopped {
+                                                        drag_done = true;
+                                                    }
+                                                    if let (Some(drag_id), Some(px)) =
+                                                        (self.dragging_tab, pointer_x)
+                                                        && drag_id != tab.id
+                                                        && out.rect.x_range().contains(px)
+                                                        && let Some(from) = self
+                                                            .tabs
+                                                            .iter()
+                                                            .position(|t| t.id == drag_id)
+                                                    {
+                                                        let crossing_right =
+                                                            from < idx && px > out.rect.center().x;
+                                                        let crossing_left =
+                                                            from > idx && px < out.rect.center().x;
+                                                        if crossing_right || crossing_left {
+                                                            swap_req = Some((from, idx));
+                                                        }
+                                                    }
                                                     if out.clicked {
                                                         select = Some(idx);
                                                     }
                                                     if out.middle_clicked || out.close_clicked {
                                                         close = Some(tab.id);
                                                     }
+                                                }
+                                                if let Some((from, to)) = swap_req {
+                                                    self.move_tab(from, to);
+                                                }
+                                                if drag_done
+                                                    || !ui.input(|i| i.pointer.primary_down())
+                                                {
+                                                    self.dragging_tab = None;
                                                 }
                                             });
                                         });
@@ -1361,12 +1471,16 @@ impl NexHostState {
                             ui,
                             &mut self.home,
                             &self.recent_files,
+                            &self.pinned_files,
                             picker_available,
                             folder_picker_available,
                             |kind| blank_creators.contains_key(&kind),
                             is_en,
                             self.settings.show_file_path,
                         );
+                        if let Some(path) = home_actions.toggle_pin {
+                            self.toggle_pin_recent(&path);
+                        }
                         if let Some(path) = home_actions.open_path {
                             open_recent = Some(path);
                         }
@@ -1466,6 +1580,7 @@ impl NexHostState {
                 }
             }
             self.show_settings_modal(&ctx, frame);
+            self.show_command_palette(&ctx, frame);
             self.show_close_prompt(&ctx);
             self.show_missing_file_modal(&ctx);
             self.show_ocr_install_modal(&ctx, frame);
@@ -1568,6 +1683,69 @@ impl NexHostState {
         }
     }
 
+    fn show_command_palette(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
+        if !self.command_palette.open {
+            motion::reset(ctx, "cmd_palette_open");
+            return;
+        }
+        let open_tabs: Vec<(ModuleKind, String)> = self
+            .tabs
+            .iter()
+            .map(|t| (t.module.kind(), t.module.title().to_string()))
+            .collect();
+        let is_dark = ctx.global_style().visuals.dark_mode;
+        let is_en = self.effective_language() == "en";
+        let action = command_palette::show(
+            ctx,
+            &mut self.command_palette,
+            command_palette::PaletteInput {
+                open_tabs: &open_tabs,
+                pinned_files: &self.pinned_files,
+                recent_files: &self.recent_files,
+                folders: &self.home.folders,
+                can_open_picker: self.picker.is_some(),
+                can_reopen_closed: !self.closed_tabs.is_empty(),
+                is_dark,
+                is_en,
+            },
+        );
+        let Some(action) = action else {
+            return;
+        };
+        match action {
+            command_palette::PaletteAction::GoHome => self.home_active = true,
+            command_palette::PaletteAction::SelectTab(idx) => self.select_tab(idx),
+            command_palette::PaletteAction::OpenFile(path) => {
+                self.open_path_or_notice(ctx, &path);
+            }
+            command_palette::PaletteAction::OpenFolder(idx) => {
+                self.home_active = true;
+                self.home.source = home_view::HomeSource::Folder(idx);
+            }
+            command_palette::PaletteAction::OpenPicker => self.trigger_open_picker(ctx, frame),
+            command_palette::PaletteAction::NewBlank(kind) => {
+                if let Err(e) = self.new_blank(ctx, kind) {
+                    self.notice = Some(e);
+                }
+            }
+            command_palette::PaletteAction::ToggleTheme => {
+                let mut next = self.settings.clone();
+                next.theme = if is_dark {
+                    HostTheme::Light
+                } else {
+                    HostTheme::Dark
+                };
+                self.apply_settings(ctx, next);
+            }
+            command_palette::PaletteAction::OpenSettings => self.open_settings_modal(),
+            command_palette::PaletteAction::ReopenClosedTab => {
+                if let Err(e) = self.reopen_last_closed_tab(ctx) {
+                    self.notice = Some(e);
+                }
+            }
+        }
+    }
+
     pub fn request_close_tab(&mut self, id: TabId) -> bool {
         let Some(pos) = self.tabs.iter().position(|t| t.id == id) else {
             return false;
@@ -1596,7 +1774,16 @@ impl NexHostState {
     }
 
     fn remove_tab_at(&mut self, pos: usize) {
-        let removed = self.tabs.remove(pos).id;
+        let removed_tab = self.tabs.remove(pos);
+        let removed = removed_tab.id;
+        if let Some(path) = removed_tab.module.file_path() {
+            let pb = path.to_path_buf();
+            self.closed_tabs.retain(|p| p != &pb);
+            self.closed_tabs.push(pb);
+            if self.closed_tabs.len() > 10 {
+                self.closed_tabs.remove(0);
+            }
+        }
         if self.pending_close == Some(removed) {
             self.pending_close = None;
         }
@@ -1621,422 +1808,6 @@ impl NexHostState {
         };
         let _ = persistence::save_recent_to(dir, &self.recent_files);
         let _ = persistence::save_session_to(dir, &self.session_snapshot());
-    }
-
-    fn show_missing_file_modal(&mut self, ctx: &egui::Context) {
-        let Some(path) = self.missing_file_modal.clone() else {
-            return;
-        };
-        let mut close_modal = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        let is_en = self.effective_language() == "en";
-        let dark = ctx.theme() == egui::Theme::Dark;
-        let name = path
-            .file_name()
-            .and_then(std::ffi::OsStr::to_str)
-            .map(str::to_string)
-            .unwrap_or_else(|| path.display().to_string());
-        let (title_text, body_text, ok_lbl) = if is_en {
-            (
-                "File not found",
-                format!(
-                    "\"{name}\" could not be found (it may have been deleted, renamed, or moved). It has been removed from Recent."
-                ),
-                "OK",
-            )
-        } else {
-            (
-                "Không tìm thấy tệp",
-                format!(
-                    "\"{name}\" không còn ở vị trí cũ (có thể đã bị xóa, đổi tên hoặc di chuyển). Mục này đã được xóa khỏi danh sách Gần đây."
-                ),
-                "Đã hiểu",
-            )
-        };
-
-        let scrim_col = if dark {
-            egui::Color32::from_black_alpha(125)
-        } else {
-            egui::Color32::from_rgba_unmultiplied(0x18, 0x20, 0x24, 88)
-        };
-        let card_bg = if dark {
-            egui::Color32::from_rgb(0x25, 0x2A, 0x33)
-        } else {
-            egui::Color32::WHITE
-        };
-        let border_col = if dark {
-            egui::Color32::from_rgb(0x3D, 0x46, 0x54)
-        } else {
-            egui::Color32::from_rgb(0xD8, 0xDE, 0xDC)
-        };
-        let text_strong = if dark {
-            egui::Color32::from_rgb(0xE8, 0xEB, 0xF0)
-        } else {
-            egui::Color32::from_rgb(0x20, 0x27, 0x2A)
-        };
-        let text_muted = if dark {
-            egui::Color32::from_rgb(0xA5, 0xAD, 0xBA)
-        } else {
-            egui::Color32::from_rgb(0x5B, 0x67, 0x6B)
-        };
-        let teal = if dark {
-            egui::Color32::from_rgb(0x1E, 0x8A, 0x78)
-        } else {
-            egui::Color32::from_rgb(0x16, 0x86, 0x75)
-        };
-        let warn_bg = if dark {
-            egui::Color32::from_rgb(0x42, 0x35, 0x1A)
-        } else {
-            egui::Color32::from_rgb(0xFE, 0xF3, 0xC7)
-        };
-        let warn_fg = if dark {
-            egui::Color32::from_rgb(0xFB, 0xBF, 0x24)
-        } else {
-            egui::Color32::from_rgb(0xB4, 0x53, 0x09)
-        };
-
-        let screen = ctx.content_rect();
-        egui::Area::new(egui::Id::unique("nex_missing_file_scrim"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(screen.min)
-            .show(ctx, |ui| {
-                let (rect, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
-                ui.painter().rect_filled(rect, 0.0, scrim_col);
-                if resp.clicked() {
-                    close_modal = true;
-                }
-            });
-        egui::Area::new(egui::Id::unique("nex_missing_file_card"))
-            .order(egui::Order::Tooltip)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .show(ctx, |ui| {
-                egui::Frame::new()
-                    .fill(card_bg)
-                    .stroke(egui::Stroke::new(1.0, border_col))
-                    .corner_radius(egui::CornerRadius::same(12))
-                    .shadow(egui::Shadow {
-                        offset: [0, 12],
-                        blur: 28,
-                        spread: 0,
-                        color: egui::Color32::from_black_alpha(if dark { 120 } else { 45 }),
-                    })
-                    .inner_margin(egui::Margin::same(22))
-                    .show(ui, |ui| {
-                        ui.set_width(376.0);
-                        ui.horizontal(|ui| {
-                            let (badge, _) = ui
-                                .allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::hover());
-                            ui.painter().circle_filled(badge.center(), 15.0, warn_bg);
-                            ui.painter().text(
-                                badge.center(),
-                                egui::Align2::CENTER_CENTER,
-                                "!",
-                                egui::FontId::proportional(18.0),
-                                warn_fg,
-                            );
-                            ui.add_space(6.0);
-                            ui.label(
-                                egui::RichText::new(title_text)
-                                    .size(16.5)
-                                    .strong()
-                                    .color(text_strong),
-                            );
-                        });
-                        ui.add_space(10.0);
-                        ui.label(egui::RichText::new(body_text).size(13.0).color(text_muted));
-                        ui.add_space(20.0);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let ok_btn = egui::Button::new(
-                                egui::RichText::new(ok_lbl)
-                                    .size(13.0)
-                                    .strong()
-                                    .color(egui::Color32::WHITE),
-                            )
-                            .fill(teal)
-                            .stroke(egui::Stroke::NONE)
-                            .corner_radius(egui::CornerRadius::same(7))
-                            .min_size(egui::vec2(86.0, 32.0));
-                            if ui.add(ok_btn).clicked() {
-                                close_modal = true;
-                            }
-                        });
-                    });
-            });
-        if close_modal {
-            self.missing_file_modal = None;
-        }
-    }
-
-    fn show_close_prompt(&mut self, ctx: &egui::Context) {
-        let Some(id) = self.pending_close else { return };
-        let Some(title) = self
-            .tabs
-            .iter()
-            .find(|t| t.id == id)
-            .map(|t| t.module.title().to_string())
-        else {
-            self.pending_close = None;
-            return;
-        };
-        let mut answer: Option<CloseAnswer> = None;
-        let is_en = self.effective_language() == "en";
-        let dark = ctx.theme() == egui::Theme::Dark;
-        let (title_text, body_text, save_lbl, dont_save_lbl, cancel_lbl) = if is_en {
-            (
-                "Save changes?",
-                format!("Your changes to \"{title}\" will be lost if you don't save them."),
-                "Save",
-                "Don't Save",
-                "Cancel",
-            )
-        } else {
-            (
-                "Lưu thay đổi?",
-                format!("Các thay đổi trong \"{title}\" sẽ bị mất nếu bạn không lưu lại."),
-                "Lưu",
-                "Không lưu",
-                "Hủy",
-            )
-        };
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            answer = Some(CloseAnswer::Cancel);
-        }
-
-        let scrim_col = if dark {
-            egui::Color32::from_black_alpha(125)
-        } else {
-            egui::Color32::from_rgba_unmultiplied(0x18, 0x20, 0x24, 88)
-        };
-        let card_bg = if dark {
-            egui::Color32::from_rgb(0x25, 0x2A, 0x33)
-        } else {
-            egui::Color32::WHITE
-        };
-        let border_col = if dark {
-            egui::Color32::from_rgb(0x3D, 0x46, 0x54)
-        } else {
-            egui::Color32::from_rgb(0xD8, 0xDE, 0xDC)
-        };
-        let text_strong = if dark {
-            egui::Color32::from_rgb(0xE8, 0xEB, 0xF0)
-        } else {
-            egui::Color32::from_rgb(0x20, 0x27, 0x2A)
-        };
-        let text_muted = if dark {
-            egui::Color32::from_rgb(0xA5, 0xAD, 0xBA)
-        } else {
-            egui::Color32::from_rgb(0x5B, 0x67, 0x6B)
-        };
-        let teal = if dark {
-            egui::Color32::from_rgb(0x1E, 0x8A, 0x78)
-        } else {
-            egui::Color32::from_rgb(0x16, 0x86, 0x75)
-        };
-        let danger_bg = if dark {
-            egui::Color32::from_rgb(0x3F, 0x22, 0x24)
-        } else {
-            egui::Color32::from_rgb(0xFE, 0xEC, 0xEC)
-        };
-        let danger_fg = if dark {
-            egui::Color32::from_rgb(0xF8, 0x71, 0x71)
-        } else {
-            egui::Color32::from_rgb(0xB9, 0x1C, 0x1C)
-        };
-        let danger_border = if dark {
-            egui::Color32::from_rgb(0x6E, 0x31, 0x35)
-        } else {
-            egui::Color32::from_rgb(0xF5, 0xB7, 0xB7)
-        };
-        let warn_bg = if dark {
-            egui::Color32::from_rgb(0x42, 0x35, 0x1A)
-        } else {
-            egui::Color32::from_rgb(0xFE, 0xF3, 0xC7)
-        };
-        let warn_fg = if dark {
-            egui::Color32::from_rgb(0xFB, 0xBF, 0x24)
-        } else {
-            egui::Color32::from_rgb(0xB4, 0x53, 0x09)
-        };
-
-        let screen = ctx.content_rect();
-        egui::Area::new(egui::Id::unique("nex_close_prompt_scrim"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(screen.min)
-            .show(ctx, |ui| {
-                let (rect, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
-                ui.painter().rect_filled(rect, 0.0, scrim_col);
-                if resp.clicked() {
-                    answer = Some(CloseAnswer::Cancel);
-                }
-            });
-
-        egui::Area::new(egui::Id::unique("nex_close_prompt_card"))
-            .order(egui::Order::Tooltip)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .show(ctx, |ui| {
-                egui::Frame::new()
-                    .fill(card_bg)
-                    .stroke(egui::Stroke::new(1.0, border_col))
-                    .corner_radius(egui::CornerRadius::same(12))
-                    .shadow(egui::Shadow {
-                        offset: [0, 12],
-                        blur: 28,
-                        spread: 0,
-                        color: egui::Color32::from_black_alpha(if dark { 120 } else { 45 }),
-                    })
-                    .inner_margin(egui::Margin::same(22))
-                    .show(ui, |ui| {
-                        ui.set_width(376.0);
-                        ui.horizontal(|ui| {
-                            let (badge, _) = ui
-                                .allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::hover());
-                            ui.painter().circle_filled(badge.center(), 15.0, warn_bg);
-                            ui.painter().text(
-                                badge.center(),
-                                egui::Align2::CENTER_CENTER,
-                                "!",
-                                egui::FontId::proportional(18.0),
-                                warn_fg,
-                            );
-                            ui.add_space(6.0);
-                            ui.label(
-                                egui::RichText::new(title_text)
-                                    .size(16.5)
-                                    .strong()
-                                    .color(text_strong),
-                            );
-                        });
-                        ui.add_space(10.0);
-                        ui.label(egui::RichText::new(body_text).size(13.0).color(text_muted));
-                        ui.add_space(20.0);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            let save_btn = egui::Button::new(
-                                egui::RichText::new(save_lbl)
-                                    .size(13.0)
-                                    .strong()
-                                    .color(egui::Color32::WHITE),
-                            )
-                            .fill(teal)
-                            .stroke(egui::Stroke::NONE)
-                            .corner_radius(egui::CornerRadius::same(7))
-                            .min_size(egui::vec2(78.0, 32.0));
-                            if ui.add(save_btn).clicked() {
-                                answer = Some(CloseAnswer::Save);
-                            }
-
-                            let dont_save_btn = egui::Button::new(
-                                egui::RichText::new(dont_save_lbl)
-                                    .size(13.0)
-                                    .color(danger_fg),
-                            )
-                            .fill(danger_bg)
-                            .stroke(egui::Stroke::new(1.0, danger_border))
-                            .corner_radius(egui::CornerRadius::same(7))
-                            .min_size(egui::vec2(92.0, 32.0));
-                            if ui.add(dont_save_btn).clicked() {
-                                answer = Some(CloseAnswer::DontSave);
-                            }
-
-                            let cancel_btn = egui::Button::new(
-                                egui::RichText::new(cancel_lbl)
-                                    .size(13.0)
-                                    .color(text_strong),
-                            )
-                            .fill(egui::Color32::TRANSPARENT)
-                            .stroke(egui::Stroke::new(1.0, border_col))
-                            .corner_radius(egui::CornerRadius::same(7))
-                            .min_size(egui::vec2(74.0, 32.0));
-                            if ui.add(cancel_btn).clicked() {
-                                answer = Some(CloseAnswer::Cancel);
-                            }
-                        });
-                    });
-            });
-        match answer {
-            Some(CloseAnswer::Save) => self.save_then_close(id, ctx),
-            Some(CloseAnswer::DontSave) => {
-                self.force_close_tab(id);
-                self.advance_quit(ctx);
-            }
-            Some(CloseAnswer::Cancel) => {
-                self.pending_close = None;
-                self.quit_pending = false;
-            }
-            None => {}
-        }
-    }
-
-    fn show_ocr_install_modal(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
-        if !self.ocr_modal_open || (self.ocr_installer.is_none() && self.ocr_downloader.is_none()) {
-            return;
-        }
-        let is_en = self.effective_language() == "en";
-        let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
-        let busy = self.ocr_rx.is_some();
-        let mut chosen: Option<OcrInstallAction> = None;
-        let mut close = false;
-        egui::Window::new(txt("Cài mô hình OCR (PDF)", "Install PDF OCR Models"))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .show(ctx, |ui| {
-                ui.label(txt(
-                    "Mặc định NexOffice chạy hoàn toàn ngoại tuyến. Bạn có thể chọn một thư mục đã tải sẵn, hoặc đồng ý tải một lần hai tệp ONNX cố định (kiểm SHA-256, không gửi dữ liệu người dùng):",
-                    "NexOffice runs offline by default. Choose a pre-downloaded local folder, or consent to download the two fixed ONNX model files once (SHA-256 verified, zero telemetry):",
-                ));
-                ui.small("text-detection.onnx + text-recognition.onnx (ocrs-models)");
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.add_enabled_ui(!busy, |ui| {
-                        if ui
-                            .button(txt(
-                                "Cài từ thư mục ngoại tuyến...",
-                                "Install from local folder...",
-                            ))
-                            .clicked()
-                        {
-                            chosen = Some(OcrInstallAction::InstallLocalDir);
-                        }
-                        if ui
-                            .button(txt("Đồng ý tải 1 lần (SHA-256)", "Download once (SHA-256)"))
-                            .clicked()
-                        {
-                            chosen = Some(OcrInstallAction::DownloadOnline);
-                        }
-                    });
-                    if ui.button(txt("Đóng", "Close")).clicked() {
-                        close = true;
-                    }
-                });
-                if busy {
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(txt(
-                            "Đang tải và xác minh SHA-256...",
-                            "Downloading and verifying SHA-256...",
-                        ));
-                    });
-                } else if let Some(status) = &self.settings_modal.ocr_status {
-                    ui.add_space(6.0);
-                    let (prefix, color) = match status {
-                        Ok(_) => ("✓ ", egui::Color32::from_rgb(0x0F, 0x76, 0x6E)),
-                        Err(_) => ("⚠ ", egui::Color32::from_rgb(0xB9, 0x1C, 0x1C)),
-                    };
-                    let msg = match status {
-                        Ok(m) | Err(m) => m,
-                    };
-                    ui.colored_label(color, format!("{prefix}{msg}"));
-                }
-            });
-        if let Some(action) = chosen {
-            self.trigger_ocr_action(ctx, action, frame);
-            if action == OcrInstallAction::InstallLocalDir {
-                self.ocr_modal_open = false;
-            }
-        } else if close {
-            self.ocr_modal_open = false;
-        }
     }
 
     fn save_then_close(&mut self, id: TabId, ctx: &egui::Context) {
@@ -2855,5 +2626,143 @@ mod tests {
             matches!(&got[1], egui::Event::Ime(egui::ImeEvent::Commit(s)) if s == "Tiếng Việt")
         );
         assert!(matches!(&got[2], egui::Event::Text(s) if s == "Xin chào"));
+    }
+
+    #[test]
+    fn missing_file_modal_opens_and_prunes_recent() {
+        let dir = temp_test_dir("missing_modal");
+        let missing = dir.join("deleted.docx");
+        let mut host = NexHostState::default();
+        host.set_data_dir(Some(dir.clone()));
+        host.recent_files.push(missing.clone());
+        let _ = persistence::save_recent_to(&dir, &host.recent_files);
+        host.register_opener(
+            ModuleKind::Word,
+            Box::new(|_ctx, path| {
+                Err(format!(
+                    "{}: The system cannot find the file specified.",
+                    path.display()
+                ))
+            }),
+        );
+
+        let ctx = egui::Context::default();
+        assert!(host.open_path_or_notice(&ctx, &missing).is_none());
+        assert_eq!(host.missing_file_modal.as_deref(), Some(missing.as_path()));
+        assert!(host.recent_files().is_empty());
+        assert!(persistence::load_recent_from(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ocr_download_poll_and_installed_check() {
+        let dir = temp_test_dir("ocr_poll");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut host = NexHostState::default();
+        host.set_ocr_models_dir(Some(dir.clone()));
+        assert!(!host.settings_modal.ocr_installed);
+
+        std::fs::write(dir.join("text-detection.onnx"), b"det").unwrap();
+        host.refresh_ocr_installed();
+        assert!(!host.settings_modal.ocr_installed);
+
+        std::fs::write(dir.join("text-recognition.onnx"), b"rec").unwrap();
+        let ctx = egui::Context::default();
+
+        // Ok path
+        let (tx, rx) = std::sync::mpsc::channel();
+        host.ocr_rx = Some(rx);
+        let _ = tx.send(Ok("OK msg".to_string()));
+        host.poll_ocr_download(&ctx);
+        assert!(host.ocr_rx.is_none());
+        assert!(host.settings_modal.ocr_installed);
+        assert_eq!(
+            host.settings_modal.ocr_status,
+            Some(Ok("OK msg".to_string()))
+        );
+
+        // Err path
+        let (tx, rx) = std::sync::mpsc::channel();
+        host.ocr_rx = Some(rx);
+        let _ = tx.send(Err("fail".to_string()));
+        host.poll_ocr_download(&ctx);
+        assert_eq!(
+            host.settings_modal.ocr_status,
+            Some(Err("fail".to_string()))
+        );
+
+        // Disconnected path
+        let (tx, rx) = std::sync::mpsc::channel();
+        host.ocr_rx = Some(rx);
+        drop(tx);
+        host.poll_ocr_download(&ctx);
+        assert!(host.ocr_rx.is_none());
+        assert!(matches!(host.settings_modal.ocr_status, Some(Err(_))));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reopen_closed_tab_and_move_tab_preserve_active() {
+        let mut host = NexHostState::default();
+        let ctx = egui::Context::default();
+        host.register_opener(
+            ModuleKind::Word,
+            Box::new(|_ctx, path| Ok(DummyMod::boxed(false, path.to_str()))),
+        );
+        let a = host.open_path(&ctx, Path::new("C:/a.docx")).unwrap();
+        let b = host.open_path(&ctx, Path::new("C:/b.docx")).unwrap();
+        let c = host.open_path(&ctx, Path::new("C:/c.docx")).unwrap();
+        host.select_tab(1);
+        assert_eq!(host.active_tab().map(|t| t.id), Some(b));
+
+        host.move_tab(1, 0);
+        assert_eq!(host.active_tab().map(|t| t.id), Some(b));
+        assert_eq!(host.tabs[0].id, b);
+        assert_eq!(host.tabs[1].id, a);
+        assert_eq!(host.tabs[2].id, c);
+
+        host.force_close_tab(c);
+        assert_eq!(host.closed_tabs.len(), 1);
+        let reopened = host.reopen_last_closed_tab(&ctx).unwrap();
+        assert!(reopened.is_some());
+        assert!(host.closed_tabs.is_empty());
+    }
+
+    #[test]
+    fn pinned_files_persist_and_survive_clear_recent() {
+        let dir = temp_test_dir("pinned_files");
+        let p = dir.join("Important.docx");
+        let r = dir.join("Temp.xlsx");
+        let mut host = NexHostState::default();
+        host.set_data_dir(Some(dir.clone()));
+        host.recent_files = vec![p.clone(), r.clone()];
+        host.toggle_pin_recent(&p);
+        assert_eq!(host.pinned_files(), std::slice::from_ref(&p));
+
+        host.clear_recent_files();
+        assert!(host.recent_files().is_empty());
+        assert_eq!(host.pinned_files(), std::slice::from_ref(&p));
+
+        let mut reloaded = NexHostState::default();
+        reloaded.set_data_dir(Some(dir.clone()));
+        assert_eq!(reloaded.pinned_files(), std::slice::from_ref(&p));
+
+        reloaded.toggle_pin_recent(&p);
+        assert!(reloaded.pinned_files().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn home_view_mode_persists_in_settings() {
+        let dir = temp_test_dir("home_view_persist");
+        let settings = HostSettings {
+            home_view: HomeViewPref::List,
+            ..HostSettings::default()
+        };
+        persistence::save_settings_to(&dir, &settings).unwrap();
+        let loaded = persistence::load_settings_from(&dir);
+        assert_eq!(loaded.home_view, HomeViewPref::List);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

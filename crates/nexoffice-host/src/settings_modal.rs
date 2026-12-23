@@ -138,48 +138,26 @@ struct ModalPalette {
 
 impl ModalPalette {
     fn of(dark: bool) -> Self {
-        if dark {
-            Self {
-                backdrop: Color32::from_black_alpha(145),
-                surface: Color32::from_rgb(0x1E, 0x23, 0x2B),
-                sidebar: Color32::from_rgb(0x17, 0x1B, 0x22),
-                card: Color32::from_rgb(0x25, 0x2B, 0x35),
-                card_hover: Color32::from_rgb(0x2C, 0x34, 0x40),
-                border: Color32::from_rgb(0x34, 0x3D, 0x4B),
-                text_strong: Color32::from_rgb(0xF1, 0xF5, 0xF9),
-                text: Color32::from_rgb(0xCB, 0xD5, 0xE1),
-                text_muted: Color32::from_rgb(0x94, 0xA3, 0xB8),
-                accent: Color32::from_rgb(0x14, 0xB8, 0xA6),
-                accent_soft: Color32::from_rgb(0x18, 0x3A, 0x37),
-                accent_text: Color32::from_rgb(0x5E, 0xEA, 0xD4),
-                danger_text: Color32::from_rgb(0xF8, 0x71, 0x71),
-                danger_border: Color32::from_rgb(0x7F, 0x1D, 0x1D),
-                seg_bg: Color32::from_rgb(0x1A, 0x1F, 0x26),
-                seg_active_bg: Color32::from_rgb(0x0F, 0x76, 0x6E),
-                seg_active_text: Color32::WHITE,
-                shadow: Color32::from_black_alpha(120),
-            }
-        } else {
-            Self {
-                backdrop: Color32::from_rgba_unmultiplied(15, 23, 42, 105),
-                surface: Color32::WHITE,
-                sidebar: Color32::from_rgb(0xF4, 0xF7, 0xFA),
-                card: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-                card_hover: Color32::from_rgb(0xF1, 0xF5, 0xF9),
-                border: Color32::from_rgb(0xDC, 0xE3, 0xEB),
-                text_strong: Color32::from_rgb(0x0F, 0x17, 0x2A),
-                text: Color32::from_rgb(0x33, 0x41, 0x55),
-                text_muted: Color32::from_rgb(0x64, 0x74, 0x8B),
-                accent: Color32::from_rgb(0x0F, 0x76, 0x6E),
-                accent_soft: Color32::from_rgb(0xDC, 0xEF, 0xE9),
-                accent_text: Color32::from_rgb(0x0F, 0x76, 0x6E),
-                danger_text: Color32::from_rgb(0xB9, 0x1C, 0x1C),
-                danger_border: Color32::from_rgb(0xF5, 0xC2, 0xC2),
-                seg_bg: Color32::from_rgb(0xE8, 0xEE, 0xF4),
-                seg_active_bg: Color32::WHITE,
-                seg_active_text: Color32::from_rgb(0x0F, 0x17, 0x2A),
-                shadow: Color32::from_black_alpha(52),
-            }
+        let p = crate::theme::Palette::of(dark);
+        Self {
+            backdrop: p.backdrop,
+            surface: p.canvas_bg,
+            sidebar: p.sidebar_bg,
+            card: p.card_bg,
+            card_hover: p.card_hover,
+            border: p.border,
+            text_strong: p.text_strong,
+            text: p.text,
+            text_muted: p.text_muted,
+            accent: p.teal,
+            accent_soft: p.teal_soft,
+            accent_text: p.teal_text,
+            danger_text: p.danger_text,
+            danger_border: p.danger_border,
+            seg_bg: p.seg_bg,
+            seg_active_bg: p.seg_active_bg,
+            seg_active_text: p.seg_active_text,
+            shadow: p.shadow,
         }
     }
 }
@@ -978,30 +956,17 @@ fn render_tools_tab(
         );
         ui.add_space(10.0);
         if info.ocr_installed && !info.ocr_busy && !matches!(ocr_status, Some(Ok(_))) {
-            let is_dark = ui.visuals().dark_mode;
-            let (bg, border, fg) = if is_dark {
-                (
-                    Color32::from_rgb(0x13, 0x2E, 0x27),
-                    Color32::from_rgb(0x1E, 0x5E, 0x4E),
-                    Color32::from_rgb(0x6E, 0xE7, 0xB7),
-                )
-            } else {
-                (
-                    Color32::from_rgb(0xEC, 0xFD, 0xF5),
-                    Color32::from_rgb(0x6E, 0xE7, 0xB7),
-                    Color32::from_rgb(0x06, 0x5F, 0x46),
-                )
-            };
+            let t = crate::theme::Palette::of(ui.visuals().dark_mode);
             egui::Frame::NONE
-                .fill(bg)
-                .stroke(Stroke::new(1.0, border))
+                .fill(t.ok_bg)
+                .stroke(Stroke::new(1.0, t.ok_border))
                 .corner_radius(CornerRadius::same(8))
                 .inner_margin(egui::Margin::symmetric(10, 7))
                 .show(ui, |ui| {
                     ui.label(
                         egui::RichText::new(txt("✓ Đã tải công cụ OCR", "✓ OCR tools downloaded"))
                             .size(12.0)
-                            .color(fg),
+                            .color(t.ok_text),
                     );
                 });
             ui.add_space(8.0);
@@ -1052,44 +1017,10 @@ fn render_tools_tab(
             && let Some(status) = ocr_status
         {
             ui.add_space(8.0);
-            let is_dark = ui.visuals().dark_mode;
+            let t = crate::theme::Palette::of(ui.visuals().dark_mode);
             let (bg, border, fg, prefix) = match status {
-                Ok(_) => (
-                    if is_dark {
-                        Color32::from_rgb(0x13, 0x2E, 0x27)
-                    } else {
-                        Color32::from_rgb(0xEC, 0xFD, 0xF5)
-                    },
-                    if is_dark {
-                        Color32::from_rgb(0x1E, 0x5E, 0x4E)
-                    } else {
-                        Color32::from_rgb(0x6E, 0xE7, 0xB7)
-                    },
-                    if is_dark {
-                        Color32::from_rgb(0x6E, 0xE7, 0xB7)
-                    } else {
-                        Color32::from_rgb(0x06, 0x5F, 0x46)
-                    },
-                    "✓ ",
-                ),
-                Err(_) => (
-                    if is_dark {
-                        Color32::from_rgb(0x33, 0x17, 0x1A)
-                    } else {
-                        Color32::from_rgb(0xFE, 0xF2, 0xF2)
-                    },
-                    if is_dark {
-                        Color32::from_rgb(0x7F, 0x1D, 0x1D)
-                    } else {
-                        Color32::from_rgb(0xFE, 0xCA, 0xCA)
-                    },
-                    if is_dark {
-                        Color32::from_rgb(0xFC, 0xA5, 0xA5)
-                    } else {
-                        Color32::from_rgb(0x99, 0x1B, 0x1B)
-                    },
-                    "⚠ ",
-                ),
+                Ok(_) => (t.ok_bg, t.ok_border, t.ok_text, "✓ "),
+                Err(_) => (t.err_bg, t.err_border, t.err_text, "⚠ "),
             };
             let msg = match status {
                 Ok(m) | Err(m) => m,
@@ -1115,7 +1046,7 @@ fn render_about_tab(ui: &mut egui::Ui, pal: &ModalPalette, is_en: bool) {
 
     setting_card(ui, pal, |ui| {
         ui.label(
-            egui::RichText::new("NexOffice 0.1.2")
+            egui::RichText::new("NexOffice 0.2.0")
                 .size(16.0)
                 .strong()
                 .color(pal.text_strong),
@@ -1149,6 +1080,16 @@ fn render_about_tab(ui: &mut egui::Ui, pal: &ModalPalette, is_en: bool) {
                 "Ctrl + Tab",
                 "Chuyển sang tab kế tiếp",
                 "Switch to next tab",
+            ),
+            (
+                "Ctrl + K / P",
+                "Tìm nhanh tab, tệp, thư mục & lệnh",
+                "Command Palette (tabs, files, actions)",
+            ),
+            (
+                "Ctrl + Shift + T",
+                "Mở lại tab vừa đóng",
+                "Reopen last closed tab",
             ),
             ("Ctrl + ,", "Mở / đóng Cài đặt chi tiết", "Toggle Settings"),
         ]

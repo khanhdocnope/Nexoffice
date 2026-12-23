@@ -9,6 +9,7 @@ const RECENT_FILE_NAME: &str = "recent_files.json";
 const SESSION_FILE_NAME: &str = "session.json";
 const SETTINGS_FILE_NAME: &str = "settings.json";
 const FOLDERS_FILE_NAME: &str = "folders.txt";
+const PINNED_FILES_NAME: &str = "pinned_files.txt";
 
 /// Lựa chọn ngôn ngữ giao diện toàn cục của NexOffice.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -419,10 +420,9 @@ pub fn save_settings_to(dir: &Path, settings: &HostSettings) -> Result<(), Strin
     write_text_atomic(&dir.join(SETTINGS_FILE_NAME), &json)
 }
 
-/// Đọc danh sách thư mục đã ghim từ `folders.txt` (mỗi dòng một đường dẫn).
-pub fn load_folders(dir: &Path) -> Vec<PathBuf> {
-    let path = dir.join(FOLDERS_FILE_NAME);
-    let Ok(text) = std::fs::read_to_string(path) else {
+/// Đọc danh sách đường dẫn (mỗi dòng một mục, loại trùng) từ tệp văn bản trong thư mục dữ liệu.
+fn load_lines_file(dir: &Path, name: &str) -> Vec<PathBuf> {
+    let Ok(text) = std::fs::read_to_string(dir.join(name)) else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -439,15 +439,34 @@ pub fn load_folders(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// Lưu danh sách thư mục đã ghim ra `folders.txt` (mỗi dòng một đường dẫn).
-pub fn save_folders(dir: &Path, folders: &[PathBuf]) -> std::io::Result<()> {
+fn save_lines_file(dir: &Path, name: &str, items: &[PathBuf]) -> std::io::Result<()> {
     let mut text = String::new();
-    for folder in folders {
-        if !folder.as_os_str().is_empty() {
-            let _ = writeln!(text, "{}", folder.to_string_lossy());
+    for item in items {
+        if !item.as_os_str().is_empty() {
+            let _ = writeln!(text, "{}", item.to_string_lossy());
         }
     }
-    write_text_atomic(&dir.join(FOLDERS_FILE_NAME), &text).map_err(std::io::Error::other)
+    write_text_atomic(&dir.join(name), &text).map_err(std::io::Error::other)
+}
+
+/// Đọc danh sách thư mục đã ghim từ `folders.txt` (mỗi dòng một đường dẫn).
+pub fn load_folders(dir: &Path) -> Vec<PathBuf> {
+    load_lines_file(dir, FOLDERS_FILE_NAME)
+}
+
+/// Lưu danh sách thư mục đã ghim ra `folders.txt` (mỗi dòng một đường dẫn).
+pub fn save_folders(dir: &Path, folders: &[PathBuf]) -> std::io::Result<()> {
+    save_lines_file(dir, FOLDERS_FILE_NAME, folders)
+}
+
+/// Đọc danh sách tệp đã ghim trên Trang chủ từ `pinned_files.txt`.
+pub fn load_pinned_files(dir: &Path) -> Vec<PathBuf> {
+    load_lines_file(dir, PINNED_FILES_NAME)
+}
+
+/// Lưu danh sách tệp đã ghim trên Trang chủ ra `pinned_files.txt`.
+pub fn save_pinned_files(dir: &Path, pinned: &[PathBuf]) -> std::io::Result<()> {
+    save_lines_file(dir, PINNED_FILES_NAME, pinned)
 }
 
 pub fn encode_recent_json(paths: &[PathBuf]) -> String {

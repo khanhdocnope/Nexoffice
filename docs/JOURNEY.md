@@ -9,7 +9,7 @@ Tóm tắt lại toàn bộ quá trình từ những dòng commit đầu tiên �
 | Hạng mục | Con số |
 | --- | --- |
 | Thời gian phát triển | **8 ngày** (`2026-12-15` → `2026-12-22`) |
-| Số commit trên `main` | **61 commit** (trước khi đồng bộ chuỗi phiên bản `0.1.2`) |
+| Số commit trên `main` (tới `v0.1.2`) | **62 commit** (`6bfd42f`) |
 | Các bản phát hành | `v0.1.0` (`4789060`), `v0.1.2` (`3b4388d`), `nightly` (`--latest`) |
 | Chuỗi bản vá upstream (`patches/`) | **13 patch** (`001` → `013`) |
 | Kiến trúc chính | `nexoffice-host` + 4 adapter (`word`, `sheet`, `deck`, `pdf`) + `apps/nexoffice` + `apps/nexoffice-cli` |
@@ -72,11 +72,15 @@ Tóm tắt lại toàn bộ quá trình từ những dòng commit đầu tiên �
 | 011 | `011-word-home-thumbnail.md` | Dựng ảnh xem trước trang 1 thật cho Word |
 | 012 | `012-excel-powerpoint-home-thumbnails.md` | Dựng ảnh xem trước trang/slide 1 thật cho Excel & PowerPoint |
 | 013 | `013-excel-no-dblclick-on-drag.md` | Không nhảy sang chế độ Sửa khi kéo chọn vùng ô trong Excel |
+| 014 | `014-word-vi-i18n.md` | Bảng dịch tiếng Việt nhúng cho Word |
+| 015 | `015-deck-vi-i18n.md` | Bảng dịch tiếng Việt nhúng cho PowerPoint |
+| 016 | `016-pdf-vi-i18n.md` | Bảng dịch tiếng Việt nhúng cho PDF |
 
 ---
 
-## Vài hướng nhỏ nếu sau này muốn làm tiếp
+## Nhánh `feat/v0.2` (`v0.2.0`)
 
-- Đồng bộ giao diện tiếng Việt cho menu/Backstage của Word và PDF để khớp với Excel.
-- Nhúng thêm icon `nexoffice.ico` cho `nexoffice-cli.exe`.
-- Tách nhỏ 3 tệp giao diện lớn trong `nexoffice-host` (`lib.rs`, `home_view.rs`, `settings_modal.rs`) và bổ sung thêm unit test UI.
+- **Bảng màu dùng chung** (`theme.rs`) đồng bộ Home Hub, Cài đặt nổi, Command Palette và hộp thoại Lưu/Thiếu tệp; nhúng icon cho `nexoffice-cli.exe` (tái dùng `apps/nexoffice/build.rs` qua `include!`).
+- **Command Palette (`Ctrl+K` / `Ctrl+P`)**, **mở lại tab vừa đóng (`Ctrl+Shift+T`)**, **kéo thả đổi vị trí tab**, và **ghim tệp yêu thích** trên Trang chủ (`pinned_files.txt`).
+- **Tiếng Việt đồng bộ cả 4 app** (`patches/014`–`016`) mà không cần tải `CRAFT_I18N_DIR`.
+- Tách `modals.rs` khỏi `lib.rs` (~415 dòng nhẹ hơn) và nâng từ 29 → **37 unit test** trên `nexoffice-host`.

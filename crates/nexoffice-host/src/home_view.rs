@@ -277,6 +277,7 @@ pub(crate) struct HomeActions {
     pub remove_folder: Option<usize>,
     pub remove_recent: Vec<PathBuf>,
     pub clear_recent: bool,
+    pub toggle_pin: Option<PathBuf>,
     pub open_settings: bool,
     pub view_mode_changed: Option<HomeViewPref>,
 }
@@ -286,6 +287,7 @@ struct CardAction {
     open: bool,
     remove: bool,
     toggle_select: bool,
+    toggle_pin: bool,
 }
 
 /// Tìm thư mục Documents mặc định của hệ điều hành nếu tồn tại.
@@ -347,9 +349,22 @@ pub(crate) fn scan_folder(dir: &Path) -> Vec<HomeEntry> {
     entries
 }
 
-fn recent_entries(recent_files: &[PathBuf]) -> Vec<HomeEntry> {
+fn entry_meta(entry: &HomeEntry, is_en: bool, pinned: bool) -> String {
+    let rel = format_relative_time(entry.modified, is_en);
+    let base = if rel.is_empty() {
+        entry.source_label.clone()
+    } else {
+        format!("{}, {}", entry.source_label, rel)
+    };
+    if pinned { format!("★ {base}") } else { base }
+}
+
+fn recent_entries(recent_files: &[PathBuf], pinned_files: &[PathBuf]) -> Vec<HomeEntry> {
     let mut out = Vec::new();
-    for path in recent_files {
+    for path in pinned_files.iter().chain(recent_files.iter()) {
+        if out.iter().any(|e: &HomeEntry| &e.path == path) {
+            continue;
+        }
         let Some(kind) = NexHostState::route_extension(path) else {
             continue;
         };
@@ -453,42 +468,23 @@ struct HomePalette {
 
 impl HomePalette {
     fn of(dark: bool) -> Self {
-        if dark {
-            Self {
-                dark: true,
-                sidebar_bg: Color32::from_rgb(0x1E, 0x22, 0x2A),
-                canvas_bg: Color32::from_rgb(0x17, 0x19, 0x1F),
-                card_bg: Color32::from_rgb(0x25, 0x2A, 0x33),
-                card_hover: Color32::from_rgb(0x2D, 0x33, 0x3E),
-                border: Color32::from_rgb(0x39, 0x41, 0x4D),
-                text_strong: Color32::from_rgb(0xE8, 0xEB, 0xF0),
-                text: Color32::from_rgb(0xCE, 0xD4, 0xDE),
-                text_muted: Color32::from_rgb(0xA5, 0xAD, 0xBA),
-                teal: Color32::from_rgb(0x1E, 0x8A, 0x78),
-                teal_hover: Color32::from_rgb(0x2F, 0xA5, 0x8F),
-                teal_soft: Color32::from_rgb(0x1C, 0x34, 0x30),
-                teal_text: Color32::from_rgb(0x38, 0xB7, 0xA0),
-                seg_active_bg: Color32::from_rgb(0xE8, 0xEB, 0xF0),
-                seg_active_text: Color32::from_rgb(0x17, 0x19, 0x1F),
-            }
-        } else {
-            Self {
-                dark: false,
-                sidebar_bg: Color32::from_rgb(0xFA, 0xFB, 0xFA),
-                canvas_bg: Color32::from_rgb(0xF4, 0xF5, 0xF4),
-                card_bg: Color32::WHITE,
-                card_hover: Color32::from_rgb(0xF0, 0xF3, 0xF2),
-                border: Color32::from_rgb(0xE1, 0xE6, 0xE4),
-                text_strong: Color32::from_rgb(0x20, 0x27, 0x2A),
-                text: Color32::from_rgb(0x36, 0x40, 0x44),
-                text_muted: Color32::from_rgb(0x66, 0x72, 0x76),
-                teal: Color32::from_rgb(0x16, 0x86, 0x75),
-                teal_hover: Color32::from_rgb(0x11, 0x76, 0x65),
-                teal_soft: Color32::from_rgb(0xDD, 0xF1, 0xEC),
-                teal_text: Color32::from_rgb(0x11, 0x76, 0x65),
-                seg_active_bg: Color32::from_rgb(0x20, 0x27, 0x2A),
-                seg_active_text: Color32::WHITE,
-            }
+        let p = crate::theme::Palette::of(dark);
+        Self {
+            dark: p.dark,
+            sidebar_bg: p.sidebar_bg,
+            canvas_bg: p.canvas_bg,
+            card_bg: p.card_bg,
+            card_hover: p.card_hover,
+            border: p.border,
+            text_strong: p.text_strong,
+            text: p.text,
+            text_muted: p.text_muted,
+            teal: p.teal,
+            teal_hover: p.teal_hover,
+            teal_soft: p.teal_soft,
+            teal_text: p.teal_text,
+            seg_active_bg: p.seg_active_bg,
+            seg_active_text: p.seg_active_text,
         }
     }
 }
@@ -497,6 +493,7 @@ pub(crate) fn render_home_view(
     ui: &mut egui::Ui,
     state: &mut HomeState,
     recent_files: &[PathBuf],
+    pinned_files: &[PathBuf],
     has_picker: bool,
     has_folder_picker: bool,
     blank_available: impl Fn(ModuleKind) -> bool,
@@ -518,7 +515,7 @@ pub(crate) fn render_home_view(
             let dir = state.folders[idx].clone();
             state.folder_entries(&dir)
         }
-        None => recent_entries(recent_files),
+        None => recent_entries(recent_files, pinned_files),
     };
     let source_title = match active_folder_idx {
         Some(idx) => folder_display_name(&state.folders[idx]),
@@ -963,6 +960,8 @@ pub(crate) fn render_home_view(
                                             .cloned();
                                         let is_selected =
                                             state.selected_recent.contains(&entry.path);
+                                        let is_pinned =
+                                            is_recent_view && pinned_files.contains(&entry.path);
                                         let card_act = document_grid_card(
                                             ui,
                                             &pal,
@@ -971,11 +970,14 @@ pub(crate) fn render_home_view(
                                             col_w,
                                             is_en,
                                             is_recent_view,
+                                            is_pinned,
                                             state.select_mode,
                                             is_selected,
                                             show_file_path,
                                         );
-                                        if card_act.remove {
+                                        if card_act.toggle_pin {
+                                            actions.toggle_pin = Some(entry.path.clone());
+                                        } else if card_act.remove {
                                             state.selected_recent.remove(&entry.path);
                                             actions.remove_recent.push(entry.path.clone());
                                         } else if card_act.toggle_select {
@@ -996,6 +998,8 @@ pub(crate) fn render_home_view(
                             let row_w = ui.available_width();
                             for entry in filtered {
                                 let is_selected = state.selected_recent.contains(&entry.path);
+                                let is_pinned =
+                                    is_recent_view && pinned_files.contains(&entry.path);
                                 let row_act = document_list_row(
                                     ui,
                                     &pal,
@@ -1003,11 +1007,14 @@ pub(crate) fn render_home_view(
                                     row_w,
                                     is_en,
                                     is_recent_view,
+                                    is_pinned,
                                     state.select_mode,
                                     is_selected,
                                     show_file_path,
                                 );
-                                if row_act.remove {
+                                if row_act.toggle_pin {
+                                    actions.toggle_pin = Some(entry.path.clone());
+                                } else if row_act.remove {
                                     state.selected_recent.remove(&entry.path);
                                     actions.remove_recent.push(entry.path.clone());
                                 } else if row_act.toggle_select {
@@ -1668,6 +1675,7 @@ fn document_grid_card(
     width: f32,
     is_en: bool,
     allow_remove: bool,
+    pinned: bool,
     select_mode: bool,
     selected: bool,
     show_file_path: bool,
@@ -1786,16 +1794,15 @@ fn document_grid_card(
             pal.text_strong,
         );
 
-        let rel = format_relative_time(entry.modified, is_en);
-        let meta = if rel.is_empty() {
-            entry.source_label.clone()
-        } else {
-            format!("{}, {}", entry.source_label, rel)
-        };
+        let meta = entry_meta(entry, is_en, pinned);
         let mut meta_job = egui::text::LayoutJob::simple_singleline(
             meta,
             FontId::proportional(12.0),
-            pal.text_muted,
+            if pinned {
+                pal.teal_text
+            } else {
+                pal.text_muted
+            },
         );
         meta_job.wrap.max_width = max_text_w;
         meta_job.wrap.max_rows = 1;
@@ -1812,7 +1819,22 @@ fn document_grid_card(
     } else {
         resp
     };
-    if !act.remove && !close_hovered && resp.clicked() {
+    if allow_remove {
+        resp.context_menu(|ui| {
+            let label = if pinned {
+                if is_en { "Unpin" } else { "Bỏ ghim" }
+            } else if is_en {
+                "Pin to top"
+            } else {
+                "Ghim lên đầu"
+            };
+            if ui.button(label).clicked() {
+                act.toggle_pin = true;
+                ui.close();
+            }
+        });
+    }
+    if !act.remove && !act.toggle_pin && !close_hovered && resp.clicked() {
         if select_mode {
             act.toggle_select = true;
         } else {
@@ -2025,6 +2047,7 @@ fn document_list_row(
     width: f32,
     is_en: bool,
     allow_remove: bool,
+    pinned: bool,
     select_mode: bool,
     selected: bool,
     show_file_path: bool,
@@ -2089,13 +2112,16 @@ fn document_list_row(
         let badge = Rect::from_center_size(pos2(x + 8.0, rect.center().y), vec2(18.0, 22.0));
         paint_doc_icon(painter, badge, entry.kind, true);
 
-        let rel = format_relative_time(entry.modified, is_en);
-        let meta = if rel.is_empty() {
-            entry.source_label.clone()
-        } else {
-            format!("{}, {}", entry.source_label, rel)
-        };
-        let meta_galley = painter.layout_no_wrap(meta, FontId::proportional(12.0), pal.text_muted);
+        let meta = entry_meta(entry, is_en, pinned);
+        let meta_galley = painter.layout_no_wrap(
+            meta,
+            FontId::proportional(12.0),
+            if pinned {
+                pal.teal_text
+            } else {
+                pal.text_muted
+            },
+        );
 
         let right_reserve = if allow_remove && !select_mode {
             38.0
@@ -2133,7 +2159,22 @@ fn document_list_row(
     } else {
         resp
     };
-    if !act.remove && !rm_hovered && resp.clicked() {
+    if allow_remove {
+        resp.context_menu(|ui| {
+            let label = if pinned {
+                if is_en { "Unpin" } else { "Bỏ ghim" }
+            } else if is_en {
+                "Pin to top"
+            } else {
+                "Ghim lên đầu"
+            };
+            if ui.button(label).clicked() {
+                act.toggle_pin = true;
+                ui.close();
+            }
+        });
+    }
+    if !act.remove && !act.toggle_pin && !rm_hovered && resp.clicked() {
         if select_mode {
             act.toggle_select = true;
         } else {
@@ -2327,5 +2368,41 @@ mod tests {
             format_relative_time_from(now, Some(now - Duration::from_secs(3 * 86_400)), false),
             "3 ngày trước"
         );
+    }
+
+    #[test]
+    fn thumbnail_cache_invalidates_on_mtime_change_and_manual_clear() {
+        let path = PathBuf::from("C:/docs/a.pdf");
+        let t1 = SystemTime::UNIX_EPOCH + Duration::from_secs(100);
+        let t2 = SystemTime::UNIX_EPOCH + Duration::from_secs(200);
+        let mut state = HomeState::default();
+        state
+            .thumbs
+            .insert(path.clone(), (Some(t1), ThumbState::Unavailable));
+        assert!(state.thumbs.contains_key(&path));
+        let ctx = egui::Context::default();
+        assert!(state.request_thumbnail(&ctx, &path, Some(t1)).is_none());
+        state.thumb_provider = Some(Arc::new(|_| None));
+        let _ = state.request_thumbnail(&ctx, &path, Some(t2));
+        assert!(matches!(
+            state.thumbs.get(&path),
+            Some((Some(m), ThumbState::Pending)) if *m == t2
+        ));
+
+        state
+            .thumbs
+            .insert(path.clone(), (Some(t2), ThumbState::Unavailable));
+        state.invalidate_thumbnail(&path);
+        assert!(!state.thumbs.contains_key(&path));
+    }
+
+    #[test]
+    fn recent_entries_pin_to_top_without_duplicates() {
+        let a = PathBuf::from("C:/docs/a.docx");
+        let b = PathBuf::from("C:/docs/b.xlsx");
+        let entries = recent_entries(&[a.clone(), b.clone()], &[b.clone()]);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].path, b);
+        assert_eq!(entries[1].path, a);
     }
 }

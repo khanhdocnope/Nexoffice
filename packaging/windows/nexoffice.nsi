@@ -1,12 +1,12 @@
 ﻿; Bộ cài đặt NSIS (Unicode, MUI2, per-user HKCU — không cần quyền Admin) cho NexOffice.
 ; Chạy từ thư mục gốc repo:
-;   makensis /DVERSION=0.1.2 /DSTAGE_DIR=target\release packaging\windows\nexoffice.nsi
+;   makensis /DVERSION=0.2.0 /DSTAGE_DIR=target\release packaging\windows\nexoffice.nsi
 
 Unicode true
 SetCompressor /SOLID lzma
 
 !ifndef VERSION
-  !define VERSION "0.1.2"
+  !define VERSION "0.2.0"
 !endif
 
 !ifndef STAGE_DIR
