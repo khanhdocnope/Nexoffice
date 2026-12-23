@@ -938,8 +938,16 @@ impl PdfCraftApp {
     pub fn set_language_for_host(&mut self, pref: &str) {
         let trimmed = pref.trim();
         let lang = i18n::Lang::from_pref(trimmed);
-        self.language = if trimmed.is_empty() || trimmed.eq_ignore_ascii_case(i18n::AUTO) { i18n::AUTO.to_string() } else { lang.code().to_string() };
+        // nex: patch 016 — giữ nguyên "vi" ngay cả khi chưa nhúng craft-i18n ngoài.
+        self.language = if trimmed.is_empty() || trimmed.eq_ignore_ascii_case(i18n::AUTO) {
+            i18n::AUTO.to_string()
+        } else if trimmed.eq_ignore_ascii_case("vi") {
+            "vi".to_string()
+        } else {
+            lang.code().to_string()
+        };
         i18n::set_current(lang);
+        i18n::set_nex_vi(i18n::is_nex_vi_pref(&self.language));
         self.save_settings();
     }
 
@@ -1061,6 +1069,7 @@ impl PdfCraftApp {
         // Notices raised outside `ui` (opened files, the control channel) translate too.
         let lang = i18n::Lang::from_pref(&self.language);
         i18n::set_current(lang);
+        i18n::set_nex_vi(i18n::is_nex_vi_pref(&self.language)); // nex: patch 016
         self.apply_status_captions(lang);
         // Form date fields name months in the date language (Preferences ▸ Date format), which
         // follows the interface language until one is picked (#5303).
@@ -1152,6 +1161,7 @@ impl PdfCraftApp {
         // separately so that the next frame also uses the new language's font order.
         let lang = i18n::Lang::from_pref(&self.language);
         i18n::set_current(lang);
+        i18n::set_nex_vi(i18n::is_nex_vi_pref(&self.language)); // nex: patch 016
         if self.ui_font_language != Some(lang.code()) {
             crate::fonts::ui_fonts(lang).install(&ctx);
             self.ui_font_language = Some(lang.code());

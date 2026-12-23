@@ -74,11 +74,13 @@ pub(crate) fn bar_frame(style: &egui::Style) -> egui::Frame {
         .inner_margin(egui::Margin::symmetric(10, 6))
 }
 
-#[derive(Default)]
 pub(crate) struct TabOutput {
     pub clicked: bool,
     pub middle_clicked: bool,
     pub close_clicked: bool,
+    pub drag_started: bool,
+    pub drag_stopped: bool,
+    pub rect: Rect,
 }
 
 /// Chiều rộng tự nhiên của tab (khi đủ chỗ).
@@ -214,7 +216,7 @@ pub(crate) fn tab(
     };
     let text_color = inactive_text.lerp_to_gamma(active_text, sel_t);
 
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, TAB_HEIGHT), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, TAB_HEIGHT), Sense::click_and_drag());
     if reveal {
         ui.scroll_to_rect(rect, None);
     }
@@ -362,11 +364,16 @@ pub(crate) fn tab(
     close_resp.on_hover_text(close_hint);
     let clicked = resp.clicked();
     let middle_clicked = resp.middle_clicked();
+    let drag_started = resp.drag_started_by(egui::PointerButton::Primary);
+    let drag_stopped = resp.drag_stopped();
     resp.on_hover_text(label);
     TabOutput {
         clicked,
         middle_clicked,
         close_clicked,
+        drag_started,
+        drag_stopped,
+        rect,
     }
 }
 

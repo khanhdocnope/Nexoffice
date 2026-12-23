@@ -502,6 +502,7 @@ impl SlideApp {
         // The language every label this pass draws is looked up in (Preferences › Language).
         let lang = crate::i18n::Lang::from_pref(&self.ui.language);
         crate::i18n::set_current(lang);
+        crate::i18n::set_nex_vi(crate::i18n::is_nex_vi_pref(&self.ui.language)); // nex: patch 015
         // craft-ui draws its own words and `Word` labels in the host's language: a new host on a switch.
         let host_lang = crate::i18n::host_lang(lang);
         if self.host.i18n().is_some() && self.host.lang() != host_lang {

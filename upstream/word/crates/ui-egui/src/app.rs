@@ -304,6 +304,7 @@ impl WordApp {
     pub(crate) fn sync_language(&mut self) -> i18n::Lang {
         let lang = i18n::Lang::from_pref(&self.ui.language);
         i18n::apply_language(lang);
+        i18n::set_nex_vi(i18n::is_nex_vi_pref(&self.ui.language)); // nex: patch 014
         if self.host.lang() != lang.craft_lang() {
             self.host = std::sync::Arc::new(self.host.with_lang(lang.craft_lang()));
         }

@@ -173,9 +173,31 @@ fn detect_system_lang() -> Lang {
     first_supported(tags.iter().map(String::as_str)).unwrap_or(Lang::EN)
 }
 
+mod vi; // nex: patch 015
+
 thread_local! {
     // Per thread: parallel test harnesses must not change each other's language.
     static CURRENT: Cell<Lang> = const { Cell::new(Lang::EN) };
+    static NEX_VI: Cell<bool> = const { Cell::new(false) }; // nex: patch 015
+}
+
+// nex: patch 015 — bật/tắt bảng dịch tiếng Việt nhúng (không cần CRAFT_I18N_DIR).
+pub(crate) fn set_nex_vi(enabled: bool) {
+    NEX_VI.set(enabled);
+}
+
+pub(crate) fn is_nex_vi_pref(pref: &str) -> bool {
+    let p = pref.trim().to_ascii_lowercase();
+    if p == "vi" || p.starts_with("vi-") || p.starts_with("vi_") {
+        return true;
+    }
+    if (p.is_empty() || p == AUTO) && !cfg!(test) {
+        return sys_locale::get_locale().is_some_and(|loc| {
+            let l = loc.trim().to_ascii_lowercase();
+            l == "vi" || l.starts_with("vi-") || l.starts_with("vi_")
+        });
+    }
+    false
 }
 
 /// Set the language the UI is drawn in (the app does this every frame from its setting).
@@ -190,6 +212,9 @@ pub fn current() -> Lang {
 
 /// Does `lang` have a translation for this string? (English never does: it is the source.)
 pub fn has(lang: Lang, s: &str) -> bool {
+    if NEX_VI.get() && vi::translate(s).is_some() {
+        return true;
+    } // nex: patch 015
     lang.i18n().get(lang.lang, "", s).is_some()
 }
 
@@ -200,12 +225,22 @@ pub fn t(s: &str) -> &str {
 
 /// `s` in `lang`; strings without a translation come back unchanged.
 pub fn tr(lang: Lang, s: &str) -> &str {
+    if NEX_VI.get()
+        && let Some(v) = vi::translate(s)
+    {
+        return v;
+    } // nex: patch 015
     brand(lang.i18n().t(lang.lang, s))
 }
 
 /// `s` in the current language as worded for `context`, falling back to the plain translation and
 /// then to English.
 pub fn tc<'a>(context: &str, s: &'a str) -> &'a str {
+    if NEX_VI.get()
+        && let Some(v) = vi::translate(s)
+    {
+        return v;
+    } // nex: patch 015
     let lang = current();
     lang.i18n().tc(lang.lang, context, s)
 }
