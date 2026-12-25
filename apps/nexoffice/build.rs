@@ -1,5 +1,5 @@
-//! Nhúng `assets/app-icon/nexoffice.ico` trực tiếp vào tài nguyên PE của `nexoffice.exe` trên Windows MSVC
-//! bằng `rc.exe` sẵn có của Windows SDK (không cần thêm crate phụ thuộc mới).
+// Nhúng `assets/app-icon/nexoffice.ico` trực tiếp vào tài nguyên PE trên Windows MSVC
+// bằng `rc.exe` sẵn có của Windows SDK (không cần thêm crate phụ thuộc mới).
 
 fn main() {
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
