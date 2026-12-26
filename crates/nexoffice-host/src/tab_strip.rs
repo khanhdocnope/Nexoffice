@@ -114,20 +114,25 @@ pub(crate) fn fit_widths(natural: &[f32], avail: f32, min: f32) -> Vec<f32> {
     natural.iter().map(|&w| w.min(cap.max(min))).collect()
 }
 
-/// Nút `Home` / `Trang chủ` dạng pill bo tròn ở góc trái thanh tab.
+/// Nút `Home` / `Trang chủ` kiểu nút nổi mềm ở góc trái thanh tab.
+/// Chuyển thể từ `.btn-home-soft`: gradient dọc, viền mảnh, bóng mềm, icon nhà + nhãn,
+/// hover nhấc lên 1px, nhấn co còn 96%, có bảng màu Sáng/Tối và co dãn theo tỉ lệ UI.
 pub(crate) fn home_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
+    let ctx = ui.ctx().clone();
     let dark = ui.visuals().dark_mode;
     let font_id = egui::TextStyle::Button.resolve(ui.style());
-    let motion_secs = crate::motion::time(ui.ctx());
+    // Tỉ lệ theo cỡ chữ UI hiện tại (Button = 13px * HostUiScale.factor()).
+    let scale = (font_id.size / 13.0).clamp(0.5, 2.0);
+    let motion_secs = crate::motion::time(&ctx);
     let anim_id = ui.scope_id().with("nexoffice_home_tab_anim");
-    let act_t = ui.ctx().animate_bool_with_time_and_easing(
+    let act_t = ctx.animate_bool_with_time_and_easing(
         anim_id.with("act"),
         active,
         motion_secs,
         egui::emath::easing::cubic_out,
     );
     let active_color = if dark {
-        Color32::from_rgb(0xF8, 0xFA, 0xFC)
+        Color32::from_rgb(0xF1, 0xF5, 0xF9)
     } else {
         Color32::from_rgb(0x0F, 0x17, 0x2A)
     };
@@ -140,15 +145,57 @@ pub(crate) fn home_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_owned(), font_id, color);
-    let w = (galley.size().x + 22.0).max(56.0);
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, TAB_HEIGHT), Sense::click());
+
+    let icon_size = 15.0 * scale;
+    let gap = 6.5 * scale;
+    let pad_x = 16.0 * scale;
+    let w = (pad_x * 2.0 + icon_size + gap + galley.size().x).max(56.0 * scale);
+    let h = TAB_HEIGHT * scale;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     if ui.is_rect_visible(rect) {
-        let hov_t = ui.ctx().animate_bool_with_time_and_easing(
+        let hov_t = ctx.animate_bool_with_time_and_easing(
             anim_id.with("hov"),
             resp.hovered(),
             motion_secs,
             egui::emath::easing::cubic_out,
         );
+        let press_t = ctx.animate_bool_with_time_and_easing(
+            anim_id.with("press"),
+            resp.is_pointer_button_down_on() && active,
+            motion_secs,
+            egui::emath::easing::cubic_out,
+        );
+        let press_scale = 1.0 - 0.04 * press_t;
+        let lift = -1.0 * scale * hov_t * act_t * (1.0 - press_t);
+        let center = pos2(rect.center().x, rect.center().y + lift);
+        let btn_rect = Rect::from_center_size(center, rect.size() * press_scale);
+        let radius_px = 9.0 * scale;
+        let radius = CornerRadius::same(radius_px.round().clamp(1.0, 255.0) as u8);
+
+        let (grad_top, grad_bottom, border_rgb, border_a, border_hover_a) = if dark {
+            (
+                Color32::from_rgb(0x2C, 0x32, 0x3D),
+                Color32::from_rgb(0x23, 0x28, 0x31),
+                (255_u8, 255_u8, 255_u8),
+                26.0_f32,
+                46.0_f32,
+            )
+        } else {
+            (
+                Color32::WHITE,
+                Color32::from_rgb(0xF8, 0xFA, 0xFC),
+                (15_u8, 23_u8, 42_u8),
+                20.0_f32,
+                36.0_f32,
+            )
+        };
+        let (shadow_norm, shadow_hover, shadow_press) = if dark {
+            (70.0_f32, 105.0_f32, 45.0_f32)
+        } else {
+            (13.0_f32, 20.0_f32, 15.0_f32)
+        };
+
         let painter = ui.painter();
         let hover_alpha = hov_t * (1.0 - act_t);
         if hover_alpha > 0.01 {
@@ -157,32 +204,188 @@ pub(crate) fn home_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
             } else {
                 Color32::from_rgb(0xDD, 0xE3, 0xEA)
             };
-            painter.rect_filled(rect, PILL_RADIUS, hover_fill.gamma_multiply(hover_alpha));
+            painter.rect_filled(btn_rect, radius, hover_fill.gamma_multiply(hover_alpha));
         }
         if act_t > 0.01 {
-            let (fill, border) = if dark {
-                (
-                    Color32::from_rgb(0x2C, 0x33, 0x3E),
-                    Color32::from_rgb(0x3A, 0x42, 0x4F),
-                )
+            // box-shadow: ngoài (nhấc nhẹ khi hover, thu nhỏ khi nhấn) + viền sáng trong cạnh trên.
+            let off_y = lerp_f32(lerp_f32(2.0, 6.0, hov_t), 1.0, press_t) * scale;
+            let blur = lerp_f32(lerp_f32(5.0, 14.0, hov_t), 2.0, press_t) * scale;
+            let shadow_a = lerp_f32(
+                lerp_f32(shadow_norm, shadow_hover, hov_t),
+                shadow_press,
+                press_t,
+            );
+            painter.add(
+                egui::epaint::Shadow {
+                    offset: [0, off_y.round().clamp(0.0, 127.0) as i8],
+                    blur: blur.round().clamp(0.0, 255.0) as u8,
+                    spread: 0,
+                    color: Color32::from_black_alpha((shadow_a * act_t).round() as u8),
+                }
+                .as_shape(btn_rect, radius),
+            );
+
+            paint_vertical_gradient_round_rect(
+                painter,
+                btn_rect,
+                radius_px,
+                grad_top.gamma_multiply(act_t),
+                grad_bottom.gamma_multiply(act_t),
+            );
+
+            // inset 0 1px 0 #ffffff (phiên bản Sáng/Tối)
+            let inset = if dark {
+                Color32::from_rgba_unmultiplied(255, 255, 255, (18.0 * act_t).round() as u8)
             } else {
-                (Color32::WHITE, Color32::from_rgb(0xD5, 0xDC, 0xE4))
+                Color32::WHITE.gamma_multiply(act_t)
             };
-            painter.rect(
-                rect,
-                PILL_RADIUS,
-                fill.gamma_multiply(act_t),
-                Stroke::new(1.0, border.gamma_multiply(act_t)),
+            let inset_y = btn_rect.top() + 1.0;
+            painter.line_segment(
+                [
+                    pos2(btn_rect.left() + radius_px, inset_y),
+                    pos2(btn_rect.right() - radius_px, inset_y),
+                ],
+                Stroke::new(1.0, inset),
+            );
+
+            let (r, g, b) = border_rgb;
+            let a = lerp_f32(border_a, border_hover_a, hov_t) * act_t;
+            painter.rect_stroke(
+                btn_rect,
+                radius,
+                Stroke::new(
+                    1.0,
+                    Color32::from_rgba_unmultiplied(r, g, b, a.round().clamp(0.0, 255.0) as u8),
+                ),
                 egui::StrokeKind::Inside,
             );
         }
+
+        // Nội dung: icon nhà 16×16 (viewBox 24) + nhãn, căn giữa theo chiều dọc.
+        let content_w = icon_size + gap + galley.size().x;
+        let content_left = btn_rect.center().x - content_w / 2.0;
+        let icon_rect = Rect::from_center_size(
+            pos2(content_left + icon_size / 2.0, btn_rect.center().y),
+            vec2(icon_size, icon_size),
+        );
+        paint_house_icon(painter, icon_rect, color, icon_size / 12.0);
         let text_pos = pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
+            content_left + icon_size + gap,
+            btn_rect.center().y - galley.size().y / 2.0,
         );
         painter.galley(text_pos, galley, color);
     }
     resp.clicked()
+}
+
+fn lerp_f32(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+fn mix_color(a: Color32, b: Color32, t: f32) -> Color32 {
+    let ch = |x: u8, y: u8| {
+        (f32::from(x) + (f32::from(y) - f32::from(x)) * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    Color32::from_rgba_premultiplied(
+        ch(a.r(), b.r()),
+        ch(a.g(), b.g()),
+        ch(a.b(), b.b()),
+        ch(a.a(), b.a()),
+    )
+}
+
+/// Vẽ nền chữ nhật bo góc với gradient dọc (tương đương `linear-gradient(180deg, ...)`).
+fn paint_vertical_gradient_round_rect(
+    painter: &egui::Painter,
+    rect: Rect,
+    radius: f32,
+    top: Color32,
+    bottom: Color32,
+) {
+    let r = radius
+        .min(rect.width() * 0.5)
+        .min(rect.height() * 0.5)
+        .max(0.0);
+    let color_at = |y: f32| -> Color32 {
+        let t = ((y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 1.0);
+        mix_color(top, bottom, t)
+    };
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.center(), color_at(rect.center().y));
+    let mut prev: Option<u32> = None;
+    let mut first = 0_u32;
+    let corners = [
+        (
+            pos2(rect.left() + r, rect.top() + r),
+            std::f32::consts::PI,
+            1.5 * std::f32::consts::PI,
+        ),
+        (
+            pos2(rect.right() - r, rect.top() + r),
+            1.5 * std::f32::consts::PI,
+            2.0 * std::f32::consts::PI,
+        ),
+        (
+            pos2(rect.right() - r, rect.bottom() - r),
+            0.0,
+            0.5 * std::f32::consts::PI,
+        ),
+        (
+            pos2(rect.left() + r, rect.bottom() - r),
+            0.5 * std::f32::consts::PI,
+            std::f32::consts::PI,
+        ),
+    ];
+    let steps = 4_u8;
+    for (c, a0, a1) in corners {
+        for i in 0..=steps {
+            let t = f32::from(i) / f32::from(steps);
+            let angle = a0 + (a1 - a0) * t;
+            let p = pos2(c.x + r * angle.cos(), c.y + r * angle.sin());
+            let idx = mesh.vertices.len() as u32;
+            mesh.colored_vertex(p, color_at(p.y));
+            if let Some(prev_idx) = prev {
+                mesh.add_triangle(0, prev_idx, idx);
+            } else {
+                first = idx;
+            }
+            prev = Some(idx);
+        }
+    }
+    if let Some(prev_idx) = prev {
+        mesh.add_triangle(0, prev_idx, first);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+/// Icon ngôi nhà dạng viền nét theo SVG `viewBox="0 0 24 24"` gốc.
+fn paint_house_icon(painter: &egui::Painter, rect: Rect, color: Color32, stroke_w: f32) {
+    let p = |x: f32, y: f32| {
+        pos2(
+            rect.left() + x / 24.0 * rect.width(),
+            rect.top() + y / 24.0 * rect.height(),
+        )
+    };
+    let stroke = Stroke::new(stroke_w, color);
+    painter.add(egui::Shape::line(
+        vec![
+            p(3.0, 9.0),
+            p(12.0, 2.0),
+            p(21.0, 9.0),
+            p(21.0, 20.0),
+            p(19.5, 22.0),
+            p(4.5, 22.0),
+            p(3.0, 20.0),
+            p(3.0, 9.0),
+        ],
+        stroke,
+    ));
+    painter.add(egui::Shape::line(
+        vec![p(9.0, 22.0), p(9.0, 12.0), p(15.0, 12.0), p(15.0, 22.0)],
+        stroke,
+    ));
 }
 
 /// Vẽ một tab tài liệu dạng pill bo tròn với vạch nhấn dọc bên trái và nút đóng `[×]` tách pill;
@@ -477,17 +680,28 @@ pub(crate) fn gear_button(ui: &mut egui::Ui, tooltip: &str) -> Response {
 }
 
 pub(crate) fn paint_gear_icon(painter: &egui::Painter, c: egui::Pos2, color: Color32) {
+    paint_gear_icon_rotated(painter, c, color, 1.0, 0.0);
+}
+
+/// Bánh răng có thể xoay và co dãn (dùng cho hiệu ứng hover xoay 90° ở nút Cài đặt).
+pub(crate) fn paint_gear_icon_rotated(
+    painter: &egui::Painter,
+    c: egui::Pos2,
+    color: Color32,
+    scale: f32,
+    rotation: f32,
+) {
     let teeth = 8;
-    let r_inner = 4.6_f32;
-    let r_outer = 6.6_f32;
-    let tooth_stroke = Stroke::new(1.7, color);
+    let r_inner = 4.6 * scale;
+    let r_outer = 6.6 * scale;
+    let tooth_stroke = Stroke::new(1.7 * scale, color);
     for i in 0..teeth {
-        let angle = (i as f32) * std::f32::consts::TAU / (teeth as f32);
+        let angle = rotation + (i as f32) * std::f32::consts::TAU / (teeth as f32);
         let dir = vec2(angle.cos(), angle.sin());
         painter.line_segment([c + dir * r_inner, c + dir * r_outer], tooth_stroke);
     }
-    painter.circle_stroke(c, 4.6, Stroke::new(1.5, color));
-    painter.circle_stroke(c, 1.8, Stroke::new(1.3, color));
+    painter.circle_stroke(c, 4.6 * scale, Stroke::new(1.5 * scale, color));
+    painter.circle_stroke(c, 1.8 * scale, Stroke::new(1.3 * scale, color));
 }
 
 /// Cụm nút điều khiển cửa sổ (Thu nhỏ, Phóng to/Khôi phục, Đóng) cho chế độ không viền OS.

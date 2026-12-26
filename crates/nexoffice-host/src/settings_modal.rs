@@ -116,9 +116,9 @@ pub(crate) struct SettingsActions {
 }
 
 struct ModalPalette {
+    dark: bool,
     backdrop: Color32,
     surface: Color32,
-    sidebar: Color32,
     card: Color32,
     card_hover: Color32,
     border: Color32,
@@ -140,9 +140,9 @@ impl ModalPalette {
     fn of(dark: bool) -> Self {
         let p = crate::theme::Palette::of(dark);
         Self {
+            dark: p.dark,
             backdrop: p.backdrop,
             surface: p.canvas_bg,
-            sidebar: p.sidebar_bg,
             card: p.card_bg,
             card_hover: p.card_hover,
             border: p.border,
@@ -160,6 +160,112 @@ impl ModalPalette {
             shadow: p.shadow,
         }
     }
+}
+
+/// Bảng màu + tỉ lệ riêng cho sidebar Cài đặt, khớp đúng token của `.settings-sidebar`
+/// (Sáng) và bản Tối tương ứng; mọi kích thước nhân theo `scale` (HostUiScale).
+#[derive(Clone, Copy)]
+struct SidebarPalette {
+    scale: f32,
+    bg: Color32,
+    border: Color32,
+    search_bg: Color32,
+    search_focus_bg: Color32,
+    search_border: Color32,
+    search_border_hover: Color32,
+    search_focus_border: Color32,
+    search_focus_ring: Color32,
+    search_icon: Color32,
+    input_text: Color32,
+    placeholder: Color32,
+    group_title: Color32,
+    text: Color32,
+    text_hover: Color32,
+    text_active: Color32,
+    icon: Color32,
+    icon_active: Color32,
+    hover_bg: Color32,
+    active_bg: Color32,
+    active_bar: Color32,
+    knob_fill: Color32,
+    knob_fill_hover: Color32,
+    knob_fill_active: Color32,
+}
+
+impl SidebarPalette {
+    fn of(dark: bool, scale: f32) -> Self {
+        if dark {
+            Self {
+                scale,
+                bg: Color32::from_rgb(0x1E, 0x22, 0x2A),
+                border: Color32::from_rgb(0x31, 0x3A, 0x47),
+                search_bg: Color32::from_rgb(0x25, 0x2B, 0x35),
+                search_focus_bg: Color32::from_rgb(0x2A, 0x31, 0x3D),
+                search_border: Color32::from_rgb(0x33, 0x41, 0x55),
+                search_border_hover: Color32::from_rgb(0x47, 0x55, 0x69),
+                search_focus_border: Color32::from_rgb(0x34, 0xD3, 0x99),
+                search_focus_ring: Color32::from_rgba_unmultiplied(16, 185, 129, 56),
+                search_icon: Color32::from_rgb(0x94, 0xA3, 0xB8),
+                input_text: Color32::from_rgb(0xF8, 0xFA, 0xFC),
+                placeholder: Color32::from_rgb(0x64, 0x74, 0x8B),
+                group_title: Color32::from_rgb(0x94, 0xA3, 0xB8),
+                text: Color32::from_rgb(0xCB, 0xD5, 0xE1),
+                text_hover: Color32::from_rgb(0xF8, 0xFA, 0xFC),
+                text_active: Color32::from_rgb(0x6E, 0xE7, 0xB7),
+                icon: Color32::from_rgb(0x94, 0xA3, 0xB8),
+                icon_active: Color32::from_rgb(0x34, 0xD3, 0x99),
+                hover_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 15),
+                active_bg: Color32::from_rgb(0x12, 0x3B, 0x36),
+                active_bar: Color32::from_rgb(0x34, 0xD3, 0x99),
+                knob_fill: Color32::from_rgb(0x1E, 0x22, 0x2A),
+                knob_fill_hover: Color32::from_rgb(0x25, 0x2B, 0x35),
+                knob_fill_active: Color32::from_rgb(0x12, 0x3B, 0x36),
+            }
+        } else {
+            Self {
+                scale,
+                bg: Color32::from_rgb(0xF8, 0xFA, 0xFC),
+                border: Color32::from_rgb(0xE2, 0xE8, 0xF0),
+                search_bg: Color32::from_rgb(0xF1, 0xF5, 0xF9),
+                search_focus_bg: Color32::WHITE,
+                search_border: Color32::from_rgb(0xE2, 0xE8, 0xF0),
+                search_border_hover: Color32::from_rgb(0xCB, 0xD5, 0xE1),
+                search_focus_border: Color32::from_rgb(0x10, 0xB9, 0x81),
+                search_focus_ring: Color32::from_rgba_unmultiplied(16, 185, 129, 31),
+                search_icon: Color32::from_rgb(0x64, 0x74, 0x8B),
+                input_text: Color32::from_rgb(0x0F, 0x17, 0x2A),
+                placeholder: Color32::from_rgb(0x94, 0xA3, 0xB8),
+                group_title: Color32::from_rgb(0x64, 0x74, 0x8B),
+                text: Color32::from_rgb(0x33, 0x41, 0x55),
+                text_hover: Color32::from_rgb(0x0F, 0x17, 0x2A),
+                text_active: Color32::from_rgb(0x04, 0x78, 0x57),
+                icon: Color32::from_rgb(0x47, 0x55, 0x69),
+                icon_active: Color32::from_rgb(0x05, 0x96, 0x69),
+                hover_bg: Color32::from_rgba_unmultiplied(15, 23, 42, 10),
+                active_bg: Color32::from_rgb(0xD1, 0xFA, 0xE5),
+                active_bar: Color32::from_rgb(0x05, 0x96, 0x69),
+                knob_fill: Color32::from_rgb(0xF8, 0xFA, 0xFC),
+                knob_fill_hover: Color32::from_rgb(0xF1, 0xF5, 0xF9),
+                knob_fill_active: Color32::from_rgb(0xD1, 0xFA, 0xE5),
+            }
+        }
+    }
+}
+
+fn ui_scale_of(ctx: &egui::Context) -> f32 {
+    ctx.global_style()
+        .text_styles
+        .get(&egui::TextStyle::Body)
+        .map_or(1.0, |f| f.size / 13.0)
+        .clamp(0.5, 2.0)
+}
+
+/// Xấp xỉ `cubic-bezier(0.34, 1.56, 0.64, 1)` — nảy nhẹ quá đích rồi trở về.
+fn ease_out_back(t: f32) -> f32 {
+    const C1: f32 = 1.70158;
+    const C3: f32 = C1 + 1.0;
+    let x = t - 1.0;
+    1.0 + C3 * x * x * x + C1 * x * x
 }
 
 pub(crate) fn show_settings_modal(
@@ -180,6 +286,8 @@ pub(crate) fn show_settings_modal(
     let is_en = info.is_en;
     let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
     let pal = ModalPalette::of(ctx.global_style().visuals.dark_mode);
+    let ui_scale = ui_scale_of(ctx);
+    let sp = SidebarPalette::of(pal.dark, ui_scale);
     let screen = ctx.content_rect();
 
     let open_fade = crate::motion::enter_progress(ctx, "settings_open");
@@ -200,7 +308,8 @@ pub(crate) fn show_settings_modal(
     let modal_w = (screen.width() - 48.0).clamp(420.0, 860.0);
     let modal_h = (screen.height() - 48.0).clamp(360.0, 590.0);
     let modal_size = vec2(modal_w, modal_h);
-    let sidebar_w = 224.0_f32.min(modal_w * 0.34);
+    // `.settings-sidebar` rộng 240px, co theo tỉ lệ UI và không chiếm quá 40% modal.
+    let sidebar_w = (240.0 * ui_scale).min(modal_w * 0.40);
 
     let mut updated = info.settings.clone();
     let mut changed = false;
@@ -237,11 +346,11 @@ pub(crate) fn show_settings_modal(
                     sw: 14,
                     se: 0,
                 },
-                pal.sidebar,
+                sp.bg,
             );
             painter.line_segment(
                 [sidebar_rect.right_top(), sidebar_rect.right_bottom()],
-                Stroke::new(1.0, pal.border),
+                Stroke::new(1.0, sp.border),
             );
             painter.rect_stroke(
                 rect,
@@ -250,8 +359,8 @@ pub(crate) fn show_settings_modal(
                 egui::StrokeKind::Inside,
             );
 
-            // Cột trái: Tìm kiếm + các mục cài đặt
-            let side_inner = sidebar_rect.shrink2(vec2(14.0, 18.0));
+            // Cột trái: Tìm kiếm + các mục cài đặt (theo `.settings-sidebar`).
+            let side_inner = sidebar_rect.shrink2(vec2(12.0 * ui_scale, 16.0 * ui_scale));
             ui.scope_builder(
                 egui::UiBuilder::new()
                     .max_rect(side_inner)
@@ -260,11 +369,11 @@ pub(crate) fn show_settings_modal(
                     ui.set_width(side_inner.width());
                     search_input(
                         ui,
-                        &pal,
+                        &sp,
                         &mut state.search,
                         txt("Tìm kiếm cài đặt", "Search settings"),
                     );
-                    ui.add_space(16.0);
+                    ui.add_space(18.0 * ui_scale);
 
                     let q = state.search.trim().to_ascii_lowercase();
                     let all_tabs = [
@@ -294,20 +403,34 @@ pub(crate) fn show_settings_modal(
                         };
                         if grp != last_group {
                             if !last_group.is_empty() {
-                                ui.add_space(14.0);
+                                ui.add_space(14.0 * ui_scale);
                             }
-                            ui.painter().text(
-                                pos2(ui.cursor().left() + 8.0, ui.cursor().top() + 6.0),
-                                Align2::LEFT_CENTER,
+                            let mut job = egui::text::LayoutJob::default();
+                            job.append(
                                 grp,
-                                FontId::proportional(10.5),
-                                pal.text_muted,
+                                0.0,
+                                egui::TextFormat {
+                                    font_id: FontId::proportional(11.0 * ui_scale),
+                                    extra_letter_spacing: 0.44 * ui_scale,
+                                    color: sp.group_title,
+                                    ..Default::default()
+                                },
                             );
-                            ui.add_space(18.0);
+                            let galley = ui.painter().layout_job(job);
+                            let title_h = galley.size().y + 6.0 * ui_scale;
+                            let (title_rect, _) = ui.allocate_exact_size(
+                                vec2(ui.available_width(), title_h),
+                                Sense::hover(),
+                            );
+                            ui.painter().galley(
+                                pos2(title_rect.left() + 12.0 * ui_scale, title_rect.top()),
+                                galley,
+                                sp.group_title,
+                            );
                             last_group = grp;
                         }
                         let active = state.tab == tab;
-                        let (clicked, row_rect) = nav_row(ui, &pal, tab, label, active);
+                        let (clicked, row_rect) = nav_row(ui, &sp, tab, label, active);
                         if active {
                             active_nav_rect = Some(row_rect);
                         }
@@ -317,28 +440,39 @@ pub(crate) fn show_settings_modal(
                                 actions.refresh_shell_status = true;
                             }
                         }
-                        ui.add_space(3.0);
+                        ui.add_space(2.0 * ui_scale);
                     }
                     if let Some(target) = active_nav_rect {
-                        let drawn = crate::motion::smooth_rect(
-                            ui.ctx(),
-                            Id::unique("nexoffice_settings_nav_pill"),
-                            target,
-                        );
+                        let drawn = if open_fade < 0.99 {
+                            target
+                        } else {
+                            let y0 = crate::motion::smooth_f32(
+                                ui.ctx(),
+                                Id::unique("nexoffice_settings_nav_pill").with("y0"),
+                                target.min.y,
+                            );
+                            Rect::from_min_size(pos2(target.min.x, y0), target.size())
+                        };
+                        let pill_radius =
+                            CornerRadius::same((10.0 * ui_scale).round().clamp(1.0, 255.0) as u8);
                         ui.painter().set(
                             nav_pill_slot,
-                            egui::Shape::rect_filled(drawn, CornerRadius::same(8), pal.accent_soft),
+                            egui::Shape::rect_filled(drawn, pill_radius, sp.active_bg),
                         );
+                        let bar_w = 3.0 * ui_scale;
+                        let bar_h = (16.0 * ui_scale).min(drawn.height());
+                        let bar_rect = Rect::from_center_size(
+                            pos2(
+                                drawn.left() + 4.0 * ui_scale + bar_w / 2.0,
+                                drawn.center().y,
+                            ),
+                            vec2(bar_w, bar_h),
+                        );
+                        let bar_radius =
+                            CornerRadius::same((4.0 * ui_scale).round().clamp(1.0, 255.0) as u8);
                         ui.painter().set(
                             nav_bar_slot,
-                            egui::Shape::rect_filled(
-                                Rect::from_min_size(
-                                    pos2(drawn.left() + 2.0, drawn.top() + 8.0),
-                                    vec2(3.0, (drawn.height() - 16.0).max(4.0)),
-                                ),
-                                CornerRadius::same(2),
-                                pal.accent,
-                            ),
+                            egui::Shape::rect_filled(bar_rect, bar_radius, sp.active_bar),
                         );
                     }
                 },
@@ -524,7 +658,8 @@ fn render_general_tab(
                 "Automatically reopen document tabs from your last session.",
             ),
             |ui| {
-                if toggle_switch(ui, pal, &mut settings.restore_session).clicked() {
+                let ui_scale = settings.ui_scale.factor();
+                if toggle_switch(ui, ui_scale, &mut settings.restore_session).clicked() {
                     *changed = true;
                 }
             },
@@ -805,7 +940,8 @@ fn render_home_tab(
                 "Show full file path on hover in Home Hub and Recent menu.",
             ),
             |ui| {
-                if toggle_switch(ui, pal, &mut settings.show_file_path).clicked() {
+                let ui_scale = settings.ui_scale.factor();
+                if toggle_switch(ui, ui_scale, &mut settings.show_file_path).clicked() {
                     *changed = true;
                 }
             },
@@ -1145,124 +1281,431 @@ fn render_about_tab(ui: &mut egui::Ui, pal: &ModalPalette, is_en: bool) {
     });
 }
 
-fn search_input(ui: &mut egui::Ui, pal: &ModalPalette, query: &mut String, hint: &str) {
-    let w = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(vec2(w, 32.0), Sense::hover());
-    ui.painter().rect(
-        rect,
-        CornerRadius::same(8),
-        pal.surface,
-        Stroke::new(1.0, pal.border),
-        egui::StrokeKind::Inside,
+/// Ô tìm kiếm sidebar theo `.search-box`: nền xám nhạt, focus đổi nền trắng + viền/ring xanh.
+fn search_input(ui: &mut egui::Ui, sp: &SidebarPalette, query: &mut String, hint: &str) {
+    let scale = sp.scale;
+    let box_id = ui.make_persistent_id("nexoffice_settings_search_box");
+    let input_id = ui.make_persistent_id("nexoffice_settings_search_input");
+    let h = 36.0 * scale;
+    let pad_x = 12.0 * scale;
+    let gap = 8.0 * scale;
+    let icon_size = 15.0 * scale;
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::Text);
+    if resp.clicked() {
+        ui.ctx().memory_mut(|m| m.request_focus(input_id));
+    }
+    let focused = ui.ctx().memory(|m| m.has_focus(input_id));
+    let hovered = ui.rect_contains_pointer(rect);
+    let focus_t = ui.ctx().animate_bool_with_time_and_easing(
+        box_id.with("focus"),
+        focused,
+        0.2,
+        egui::emath::easing::cubic_out,
     );
-    let inner = rect.shrink2(vec2(10.0, 4.0));
-    ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
-        ui.horizontal_centered(|ui| {
-            let (icon_rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-            let c = icon_rect.center() - vec2(1.0, 1.0);
-            let stroke = Stroke::new(1.3, pal.text_muted);
-            ui.painter().circle_stroke(c, 3.8, stroke);
-            ui.painter()
-                .line_segment([c + vec2(2.8, 2.8), c + vec2(5.4, 5.4)], stroke);
-            ui.add(
-                egui::TextEdit::singleline(query)
-                    .hint_text(hint)
-                    .frame(egui::Frame::NONE)
-                    .desired_width((inner.width() - 22.0).max(40.0)),
+    let hover_t = ui.ctx().animate_bool_with_time_and_easing(
+        box_id.with("hover"),
+        hovered,
+        0.2,
+        egui::emath::easing::cubic_out,
+    );
+    if ui.is_rect_visible(rect) {
+        let radius_px = 10.0 * scale;
+        let radius = CornerRadius::same(radius_px.round().clamp(1.0, 255.0) as u8);
+        {
+            let painter = ui.painter();
+            if focus_t > 0.01 {
+                let ring_w = 3.0 * scale;
+                painter.rect_stroke(
+                    rect.expand(ring_w * 0.5),
+                    CornerRadius::same((radius_px + ring_w * 0.5).round().clamp(1.0, 255.0) as u8),
+                    Stroke::new(ring_w, sp.search_focus_ring.gamma_multiply(focus_t)),
+                    egui::StrokeKind::Middle,
+                );
+            }
+            let bg = sp.search_bg.lerp_to_gamma(sp.search_focus_bg, focus_t);
+            let border = sp
+                .search_border
+                .lerp_to_gamma(sp.search_border_hover, hover_t * (1.0 - focus_t))
+                .lerp_to_gamma(sp.search_focus_border, focus_t);
+            painter.rect(
+                rect,
+                radius,
+                bg,
+                Stroke::new(1.0, border),
+                egui::StrokeKind::Inside,
             );
-        });
-    });
+        }
+        let inner = rect.shrink2(vec2(pad_x, 0.0));
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                let (icon_rect, _) =
+                    ui.allocate_exact_size(vec2(icon_size, icon_size), Sense::hover());
+                paint_search_svg_icon(
+                    ui.painter(),
+                    icon_rect,
+                    sp.search_icon,
+                    2.0 * icon_size / 24.0,
+                );
+                let input_w = (inner.width() - icon_size - gap).max(20.0);
+                ui.add(
+                    egui::TextEdit::singleline(query)
+                        .id(input_id)
+                        .hint_text(egui::RichText::new(hint).color(sp.placeholder))
+                        .font(FontId::proportional(13.5 * scale))
+                        .text_color(sp.input_text)
+                        .frame(egui::Frame::NONE)
+                        .margin(egui::Margin::symmetric(0, 0))
+                        .desired_width(input_w),
+                );
+            },
+        );
+    }
+}
+
+fn paint_search_svg_icon(painter: &egui::Painter, rect: Rect, color: Color32, stroke_w: f32) {
+    let p = |x: f32, y: f32| {
+        pos2(
+            rect.left() + x / 24.0 * rect.width(),
+            rect.top() + y / 24.0 * rect.height(),
+        )
+    };
+    let stroke = Stroke::new(stroke_w, color);
+    painter.circle_stroke(p(11.0, 11.0), 8.0 / 24.0 * rect.width(), stroke);
+    painter.line_segment([p(21.0, 21.0), p(16.7, 16.7)], stroke);
+    painter.circle_filled(p(21.0, 21.0), stroke_w * 0.5, color);
+    painter.circle_filled(p(16.7, 16.7), stroke_w * 0.5, color);
 }
 
 fn nav_row(
     ui: &mut egui::Ui,
-    pal: &ModalPalette,
+    sp: &SidebarPalette,
     tab: SettingsTab,
     label: &str,
     active: bool,
 ) -> (bool, Rect) {
-    let w = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 32.0), Sense::click());
+    let scale = sp.scale;
+    let ctx = ui.ctx().clone();
+    let h = 37.0 * scale;
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let anim_id = ui.make_persistent_id(("nexoffice_settings_nav", tab as u8));
+    let hovered = resp.hovered();
+    let hover_t = ctx.animate_bool_with_time_and_easing(
+        anim_id.with("hov"),
+        hovered && !active,
+        0.2,
+        egui::emath::easing::cubic_out,
+    );
+    let act_t = ctx.animate_bool_with_time_and_easing(
+        anim_id.with("act"),
+        active,
+        0.2,
+        egui::emath::easing::cubic_out,
+    );
+    let press_t = ctx.animate_bool_with_time_and_easing(
+        anim_id.with("press"),
+        resp.is_pointer_button_down_on(),
+        0.15,
+        egui::emath::easing::cubic_out,
+    );
     if ui.is_rect_visible(rect) {
-        if !active && resp.hovered() {
-            ui.painter()
-                .rect_filled(rect, CornerRadius::same(8), pal.card_hover);
+        let press_scale = 1.0 - 0.02 * press_t;
+        let btn_rect = Rect::from_center_size(rect.center(), rect.size() * press_scale);
+        {
+            let painter = ui.painter();
+            if hover_t > 0.01 && act_t < 0.99 {
+                let radius = CornerRadius::same((10.0 * scale).round().clamp(1.0, 255.0) as u8);
+                painter.rect_filled(
+                    btn_rect,
+                    radius,
+                    sp.hover_bg.gamma_multiply(hover_t * (1.0 - act_t)),
+                );
+            }
         }
-        let fg = if active { pal.accent_text } else { pal.text };
-        paint_nav_dot_icon(
-            ui.painter(),
-            pos2(rect.left() + 18.0, rect.center().y),
-            tab,
-            fg,
+        let text_base = sp.text.lerp_to_gamma(sp.text_hover, hover_t);
+        let text_color = text_base.lerp_to_gamma(sp.text_active, act_t);
+        let icon_color = sp.icon.lerp_to_gamma(sp.icon_active, act_t);
+        let icon_size = 18.0 * scale;
+        let icon_rect = Rect::from_center_size(
+            pos2(btn_rect.left() + (12.0 + 9.0) * scale, btn_rect.center().y),
+            vec2(icon_size, icon_size),
         );
-        ui.painter().text(
-            pos2(rect.left() + 32.0, rect.center().y),
-            Align2::LEFT_CENTER,
-            label,
-            FontId::proportional(13.0),
-            fg,
+        let galley = ui.painter().layout_no_wrap(
+            label.to_owned(),
+            FontId::proportional(14.0 * scale),
+            text_color,
+        );
+        let painter = ui.painter();
+        paint_nav_svg_icon(
+            painter, &ctx, anim_id, icon_rect, tab, icon_color, sp, hovered, act_t,
+        );
+        painter.galley(
+            pos2(
+                btn_rect.left() + (12.0 + 18.0 + 12.0) * scale,
+                btn_rect.center().y - galley.size().y / 2.0,
+            ),
+            galley,
+            text_color,
         );
     }
     (resp.clicked(), rect)
 }
 
-fn paint_nav_dot_icon(painter: &egui::Painter, c: egui::Pos2, tab: SettingsTab, fg: Color32) {
-    let s = Stroke::new(1.3, fg);
+fn cubic_points(
+    out: &mut Vec<(f32, f32)>,
+    p0: (f32, f32),
+    p1: (f32, f32),
+    p2: (f32, f32),
+    p3: (f32, f32),
+) {
+    const STEPS: u32 = 8;
+    for i in 1..=STEPS {
+        let t = i as f32 / STEPS as f32;
+        let u = 1.0 - t;
+        let x =
+            u * u * u * p0.0 + 3.0 * u * u * t * p1.0 + 3.0 * u * t * t * p2.0 + t * t * t * p3.0;
+        let y =
+            u * u * u * p0.1 + 3.0 * u * u * t * p1.1 + 3.0 * u * t * t * p2.1 + t * t * t * p3.1;
+        out.push((x, y));
+    }
+}
+
+/// Viền icon bảng màu (Lucide `palette`) lấy đúng từ path SVG trong HTML.
+fn palette_outline_points() -> Vec<(f32, f32)> {
+    let mut pts: Vec<(f32, f32)> = vec![(12.0, 2.0)];
+    cubic_points(&mut pts, (12.0, 2.0), (6.5, 2.0), (2.0, 6.5), (2.0, 12.0));
+    cubic_points(
+        &mut pts,
+        (2.0, 12.0),
+        (2.0, 17.5),
+        (6.5, 22.0),
+        (12.0, 22.0),
+    );
+    cubic_points(
+        &mut pts,
+        (12.0, 22.0),
+        (12.926, 22.0),
+        (13.648, 21.254),
+        (13.648, 20.312),
+    );
+    cubic_points(
+        &mut pts,
+        (13.648, 20.312),
+        (13.648, 19.875),
+        (13.468, 19.477),
+        (13.211, 19.187),
+    );
+    cubic_points(
+        &mut pts,
+        (13.211, 19.187),
+        (12.921, 18.898),
+        (12.773, 18.535),
+        (12.773, 18.062),
+    );
+    // Cung tròn `a 1.64 1.64 0 0 1 1.668 -1.668` (tâm 14.441, 18.062; 180° → 270°).
+    const ARC_STEPS: u32 = 6;
+    let (cx, cy, r) = (14.441_f32, 18.062_f32, 1.668_f32);
+    for i in 1..=ARC_STEPS {
+        let a = std::f32::consts::PI + std::f32::consts::FRAC_PI_2 * (i as f32 / ARC_STEPS as f32);
+        pts.push((cx + r * a.cos(), cy + r * a.sin()));
+    }
+    pts.push((16.437, 16.394));
+    cubic_points(
+        &mut pts,
+        (16.437, 16.394),
+        (19.488, 16.394),
+        (21.992, 13.891),
+        (21.992, 10.84),
+    );
+    cubic_points(
+        &mut pts,
+        (21.992, 10.84),
+        (21.965, 6.012),
+        (17.461, 2.0),
+        (12.0, 2.0),
+    );
+    if pts.len() > 1 {
+        pts.pop();
+    }
+    pts
+}
+
+/// Vẽ 6 icon Lucide 18px của sidebar kèm micro-animation đúng như CSS.
+#[allow(clippy::too_many_arguments)]
+fn paint_nav_svg_icon(
+    painter: &egui::Painter,
+    ctx: &egui::Context,
+    anim_id: Id,
+    rect: Rect,
+    tab: SettingsTab,
+    color: Color32,
+    sp: &SidebarPalette,
+    hovered: bool,
+    active_t: f32,
+) {
+    let w = rect.width();
+    let to_pt = |x: f32, y: f32| pos2(rect.left() + x / 24.0 * w, rect.top() + y / 24.0 * w);
+    let stroke_w = 2.0 * w / 24.0;
+    let stroke = Stroke::new(stroke_w, color);
+    let px = |v: f32| v / 24.0 * w;
     match tab {
         SettingsTab::General => {
-            painter.circle_stroke(c, 5.0, s);
-            painter.circle_filled(c, 1.6, fg);
+            // Nút gạt trượt ngang khi hover.
+            let t = ctx.animate_bool_with_time_and_easing(
+                anim_id.with("icon_general"),
+                hovered,
+                0.35,
+                ease_out_back,
+            );
+            for y in [7.0_f32, 12.0, 17.0] {
+                painter.line_segment([to_pt(4.0, y), to_pt(20.0, y)], stroke);
+            }
+            let knob_fill = sp
+                .knob_fill
+                .lerp_to_gamma(sp.knob_fill_hover, t.clamp(0.0, 1.0))
+                .lerp_to_gamma(sp.knob_fill_active, active_t);
+            for (x, y, dx) in [
+                (9.0_f32, 7.0_f32, 5.0_f32),
+                (15.0, 12.0, -6.0),
+                (10.0, 17.0, 4.0),
+            ] {
+                let c = to_pt(x + dx * t, y);
+                let r = px(2.2);
+                painter.circle_filled(c, r, knob_fill);
+                painter.circle_stroke(c, r, stroke);
+            }
         }
         SettingsTab::Appearance => {
-            painter.circle_stroke(c, 5.0, s);
-            painter.rect_filled(
-                Rect::from_min_max(pos2(c.x, c.y - 4.0), pos2(c.x + 4.0, c.y + 4.0)),
-                CornerRadius {
-                    nw: 0,
-                    ne: 4,
-                    sw: 0,
-                    se: 4,
-                },
-                fg,
+            // Bảng màu nghiêng nhẹ.
+            let t = ctx.animate_bool_with_time_and_easing(
+                anim_id.with("icon_theme"),
+                hovered,
+                0.35,
+                ease_out_back,
             );
+            let ang = (-18.0_f32).to_radians() * t;
+            let sc = 1.0 + 0.08 * t;
+            let tr = |x: f32, y: f32| {
+                let dx = (x - 12.0) * sc;
+                let dy = (y - 12.0) * sc;
+                let rx = dx * ang.cos() - dy * ang.sin();
+                let ry = dx * ang.sin() + dy * ang.cos();
+                to_pt(12.0 + rx, 12.0 + ry)
+            };
+            let line: Vec<egui::Pos2> = palette_outline_points()
+                .into_iter()
+                .map(|(x, y)| tr(x, y))
+                .collect();
+            painter.add(egui::Shape::closed_line(line, stroke));
+            for (dx, dy) in [(13.5_f32, 6.5_f32), (17.5, 10.5), (8.5, 7.5), (6.5, 12.5)] {
+                painter.circle_filled(tr(dx, dy), px(sc), color);
+            }
         }
         SettingsTab::Home => {
-            let pts = vec![
-                pos2(c.x, c.y - 5.0),
-                pos2(c.x + 5.0, c.y - 1.0),
-                pos2(c.x - 5.0, c.y - 1.0),
-            ];
-            painter.add(egui::Shape::closed_line(pts, s));
-            painter.rect_stroke(
-                Rect::from_center_size(pos2(c.x, c.y + 2.0), vec2(7.0, 5.5)),
-                CornerRadius::same(1),
-                s,
-                egui::StrokeKind::Middle,
+            // Cả ngôi nhà nhún nhẹ + khung cửa bật lên.
+            let t = ctx.animate_bool_with_time_and_easing(
+                anim_id.with("icon_home"),
+                hovered,
+                0.3,
+                ease_out_back,
             );
+            let sc = 1.0 + 0.08 * t;
+            let home_pt = |x: f32, y: f32| to_pt(12.0 + (x - 12.0) * sc, 22.0 + (y - 22.0) * sc);
+            let house = vec![
+                home_pt(3.0, 9.0),
+                home_pt(12.0, 2.0),
+                home_pt(21.0, 9.0),
+                home_pt(21.0, 20.0),
+                home_pt(20.2, 21.5),
+                home_pt(19.0, 22.0),
+                home_pt(5.0, 22.0),
+                home_pt(3.8, 21.5),
+                home_pt(3.0, 20.0),
+                home_pt(3.0, 9.0),
+            ];
+            painter.add(egui::Shape::closed_line(house, stroke));
+            let door_sc = 1.0 + 0.15 * t;
+            let door_pt =
+                |x: f32, y: f32| to_pt(12.0 + (x - 12.0) * sc, 22.0 + (y - 22.0) * sc * door_sc);
+            painter.add(egui::Shape::line(
+                vec![
+                    door_pt(9.0, 22.0),
+                    door_pt(9.0, 12.0),
+                    door_pt(15.0, 12.0),
+                    door_pt(15.0, 22.0),
+                ],
+                stroke,
+            ));
         }
         SettingsTab::Windows => {
-            for (dx, dy) in [(-4.2, -4.2), (0.8, -4.2), (-4.2, 0.8), (0.8, 0.8)] {
+            // 4 ô tách nhẹ ra.
+            let t = ctx.animate_bool_with_time_and_easing(
+                anim_id.with("icon_apps"),
+                hovered,
+                0.25,
+                egui::emath::easing::cubic_out,
+            );
+            let d = 1.0 * t;
+            for (x, y, dx, dy) in [
+                (4.0_f32, 4.0_f32, -d, -d),
+                (14.0, 4.0, d, -d),
+                (4.0, 14.0, -d, d),
+                (14.0, 14.0, d, d),
+            ] {
+                let r = CornerRadius::same((px(1.5)).round().clamp(1.0, 255.0) as u8);
                 painter.rect_stroke(
-                    Rect::from_min_size(pos2(c.x + dx, c.y + dy), vec2(3.4, 3.4)),
-                    CornerRadius::same(1),
-                    Stroke::new(1.1, fg),
+                    Rect::from_min_max(to_pt(x + dx, y + dy), to_pt(x + 6.0 + dx, y + 6.0 + dy)),
+                    r,
+                    stroke,
                     egui::StrokeKind::Middle,
                 );
             }
         }
         SettingsTab::Tools => {
+            // Tia quét chạy lên rồi xuống (keyframes ocrScan 0.8s).
+            let raw = ctx.animate_bool_with_time_and_easing(
+                anim_id.with("icon_ocr"),
+                hovered,
+                0.8,
+                egui::emath::easing::linear,
+            );
+            let t = if hovered { raw } else { 0.0 };
+            let dy = if t <= 0.35 {
+                -3.5 * (t / 0.35)
+            } else if t <= 0.7 {
+                -3.5 + 7.0 * ((t - 0.35) / 0.35)
+            } else if t < 1.0 {
+                3.5 * (1.0 - (t - 0.7) / 0.3)
+            } else {
+                0.0
+            };
+            let r = CornerRadius::same((px(3.0)).round().clamp(1.0, 255.0) as u8);
             painter.rect_stroke(
-                Rect::from_center_size(c, vec2(10.0, 10.0)),
-                CornerRadius::same(2),
-                s,
+                Rect::from_min_max(to_pt(4.0, 4.0), to_pt(20.0, 20.0)),
+                r,
+                stroke,
                 egui::StrokeKind::Middle,
             );
-            painter.line_segment([c - vec2(2.5, 0.0), c + vec2(2.5, 0.0)], s);
+            painter.line_segment([to_pt(8.0, 12.0 + dy), to_pt(16.0, 12.0 + dy)], stroke);
         }
         SettingsTab::About => {
-            painter.circle_stroke(c, 5.0, s);
-            painter.circle_filled(c - vec2(0.0, 2.2), 0.9, fg);
-            painter.line_segment([c - vec2(0.0, 0.4), c + vec2(0.0, 2.8)], s);
+            // Chữ i nảy nhẹ.
+            let t = ctx.animate_bool_with_time_and_easing(
+                anim_id.with("icon_about"),
+                hovered,
+                0.3,
+                ease_out_back,
+            );
+            let sc = 1.0 + 0.18 * t;
+            let tr = |x: f32, y: f32| to_pt(12.0 + (x - 12.0) * sc, 12.0 + (y - 12.0) * sc);
+            painter.circle_stroke(to_pt(12.0, 12.0), px(9.0), stroke);
+            painter.line_segment([tr(12.0, 11.0), tr(12.0, 16.0)], stroke);
+            painter.circle_filled(tr(12.0, 8.0), px(0.8) * sc, color);
         }
     }
 }
@@ -1429,28 +1872,73 @@ fn segmented_choice<T: Copy + PartialEq>(
     picked
 }
 
-fn toggle_switch(ui: &mut egui::Ui, pal: &ModalPalette, on: &mut bool) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 22.0), Sense::click());
+// From Uiverse.io by arghyaBiswasDev - https://uiverse.io/arghyaBiswasDev/shaggy-ape-11
+// MIT License, Copyright (c) arghyaBiswasDev (Arghya Biswas)
+fn toggle_switch(ui: &mut egui::Ui, ui_scale: f32, on: &mut bool) -> Response {
+    // Thu nhỏ từ font-size 17px của Uiverse cho khớp chữ 13px của host,
+    // và nhân theo tỉ lệ giao diện (Nhỏ/Chuẩn/Lớn).
+    let em = 12.0_f32 * ui_scale;
+    let (rect, resp) = ui.allocate_exact_size(vec2(3.5 * em, 2.0 * em), Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     if resp.clicked() {
         *on = !*on;
     }
-    if ui.is_rect_visible(rect) {
-        let fill = if *on { pal.accent } else { pal.seg_bg };
-        ui.painter().rect(
-            rect,
-            CornerRadius::same(11),
-            fill,
-            Stroke::new(1.0, if *on { pal.accent } else { pal.border }),
-            egui::StrokeKind::Inside,
-        );
-        let knob_x = if *on {
-            rect.right() - 11.0
-        } else {
-            rect.left() + 11.0
-        };
-        ui.painter()
-            .circle_filled(pos2(knob_x, rect.center().y), 8.0, Color32::WHITE);
+    if !ui.is_rect_visible(rect) {
+        return resp;
     }
+
+    // transition: .4s (tắt khi giao diện tắt chuyển động).
+    let secs = if ui.ctx().global_style().animation_time > 0.0 {
+        0.4
+    } else {
+        0.0
+    };
+    let t = ui.ctx().animate_bool_with_time_and_easing(
+        resp.id.with("switch"),
+        *on,
+        secs,
+        egui::emath::easing::cubic_out,
+    );
+
+    let mix = |a: Color32, b: Color32| -> Color32 {
+        let ch = |x: u8, y: u8| {
+            (f32::from(x) + (f32::from(y) - f32::from(x)) * t)
+                .round()
+                .clamp(0.0, 255.0) as u8
+        };
+        Color32::from_rgb(ch(a.r(), b.r()), ch(a.g(), b.g()), ch(a.b(), b.b()))
+    };
+
+    let blue = Color32::from_rgb(0x00, 0x7B, 0xFF);
+    let gray = Color32::from_rgb(0xAD, 0xB5, 0xBD);
+    let track_fill = mix(Color32::WHITE, blue);
+    let track_border = mix(gray, blue);
+    let knob_fill = mix(gray, Color32::WHITE);
+
+    if resp.has_focus() {
+        ui.painter().rect_stroke(
+            rect.expand(1.0),
+            CornerRadius::same(31),
+            Stroke::new(1.0, blue),
+            egui::StrokeKind::Middle,
+        );
+    }
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(30),
+        track_fill,
+        Stroke::new(1.0, track_border),
+        egui::StrokeKind::Inside,
+    );
+    let knob_size = 1.4 * em;
+    let knob_x = rect.left() + 1.0 + 0.27 * em + t * 1.4 * em;
+    let knob_bottom = rect.bottom() - 1.0 - 0.25 * em;
+    let knob_rect = Rect::from_min_size(
+        pos2(knob_x, knob_bottom - knob_size),
+        vec2(knob_size, knob_size),
+    );
+    ui.painter()
+        .rect_filled(knob_rect, CornerRadius::same(20), knob_fill);
     resp
 }
 

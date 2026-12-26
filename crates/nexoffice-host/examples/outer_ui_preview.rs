@@ -107,6 +107,9 @@ fn main() -> eframe::Result {
                 egui::Visuals::light()
             });
             let mut host = NexHostState::default();
+            if shot.is_some() {
+                cc.egui_ctx.global_style_mut(|s| s.animation_time = 0.0);
+            }
             if std::env::var_os("NEX_FRAMELESS").is_some() {
                 host.set_frameless(true);
             }
