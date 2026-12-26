@@ -365,10 +365,22 @@ pub(crate) fn show(
                                         vec2(44.0, 20.0),
                                     );
                                     let kind_accent = match item.badge {
-                                        "DOCX" => Some(crate::tab_strip::accent(ModuleKind::Word)),
-                                        "XLSX" => Some(crate::tab_strip::accent(ModuleKind::Sheet)),
-                                        "PPTX" => Some(crate::tab_strip::accent(ModuleKind::Deck)),
-                                        "PDF" => Some(crate::tab_strip::accent(ModuleKind::Pdf)),
+                                        "DOCX" => Some(crate::tab_strip::accent_for(
+                                            ModuleKind::Word,
+                                            pal.dark,
+                                        )),
+                                        "XLSX" => Some(crate::tab_strip::accent_for(
+                                            ModuleKind::Sheet,
+                                            pal.dark,
+                                        )),
+                                        "PPTX" => Some(crate::tab_strip::accent_for(
+                                            ModuleKind::Deck,
+                                            pal.dark,
+                                        )),
+                                        "PDF" => Some(crate::tab_strip::accent_for(
+                                            ModuleKind::Pdf,
+                                            pal.dark,
+                                        )),
                                         _ => None,
                                     };
                                     let (badge_bg, badge_fg) = if let Some(acc) = kind_accent {
@@ -382,14 +394,14 @@ pub(crate) fn show(
                                                     0.14
                                                 }),
                                                 if pal.dark {
-                                                    egui::Color32::from_rgb(0xF1, 0xF5, 0xF9)
+                                                    egui::Color32::from_rgb(0xE8, 0xEA, 0xED)
                                                 } else {
                                                     acc
                                                 },
                                             )
                                         }
                                     } else if selected {
-                                        (pal.teal, egui::Color32::WHITE)
+                                        (pal.teal, pal.on_teal)
                                     } else {
                                         (pal.seg_bg, pal.text_muted)
                                     };

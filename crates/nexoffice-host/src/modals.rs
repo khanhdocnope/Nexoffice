@@ -37,8 +37,8 @@ impl NexHostState {
         };
         let (warn_bg, warn_fg) = if pal.dark {
             (
-                egui::Color32::from_rgb(0x42, 0x35, 0x1A),
-                egui::Color32::from_rgb(0xFB, 0xBF, 0x24),
+                egui::Color32::from_rgb(0x35, 0x30, 0x26),
+                egui::Color32::from_rgb(0xD8, 0xB2, 0x6A),
             )
         } else {
             (
@@ -111,7 +111,7 @@ impl NexHostState {
                                 egui::RichText::new(ok_lbl)
                                     .size(13.0)
                                     .strong()
-                                    .color(egui::Color32::WHITE),
+                                    .color(pal.on_teal),
                             )
                             .fill(pal.teal)
                             .stroke(egui::Stroke::NONE)
@@ -168,8 +168,8 @@ impl NexHostState {
         }
         let (warn_bg, warn_fg) = if pal.dark {
             (
-                egui::Color32::from_rgb(0x42, 0x35, 0x1A),
-                egui::Color32::from_rgb(0xFB, 0xBF, 0x24),
+                egui::Color32::from_rgb(0x35, 0x30, 0x26),
+                egui::Color32::from_rgb(0xD8, 0xB2, 0x6A),
             )
         } else {
             (
@@ -244,7 +244,7 @@ impl NexHostState {
                                 egui::RichText::new(save_lbl)
                                     .size(13.0)
                                     .strong()
-                                    .color(egui::Color32::WHITE),
+                                    .color(pal.on_teal),
                             )
                             .fill(pal.teal)
                             .stroke(egui::Stroke::NONE)

@@ -22,11 +22,24 @@ pub(crate) fn accent(kind: ModuleKind) -> Color32 {
     }
 }
 
+/// Màu nhận diện từng loại tài liệu theo theme: bản Sáng giữ màu gốc, bản Tối giảm bão hòa theo Soft Graphite.
+pub(crate) fn accent_for(kind: ModuleKind, dark: bool) -> Color32 {
+    if !dark {
+        return accent(kind);
+    }
+    match kind {
+        ModuleKind::Word => Color32::from_rgb(0x5B, 0x86, 0xC7),
+        ModuleKind::Sheet => Color32::from_rgb(0x5E, 0x9E, 0x78),
+        ModuleKind::Deck => Color32::from_rgb(0xC4, 0x84, 0x61),
+        ModuleKind::Pdf => Color32::from_rgb(0xC4, 0x6B, 0x6E),
+    }
+}
+
 fn active_pill_colors(kind: ModuleKind, dark: bool) -> (Color32, Color32) {
     if dark {
-        let base = Color32::from_rgb(0x23, 0x28, 0x32);
-        let fill = base.lerp_to_gamma(accent(kind), 0.28);
-        return (fill, Color32::from_rgb(0xF1, 0xF5, 0xF9));
+        let base = Color32::from_rgb(0x2B, 0x30, 0x38);
+        let fill = base.lerp_to_gamma(accent_for(kind, true), 0.20);
+        return (fill, Color32::from_rgb(0xE8, 0xEA, 0xED));
     }
     match kind {
         ModuleKind::Word => (
@@ -51,7 +64,7 @@ fn active_pill_colors(kind: ModuleKind, dark: bool) -> (Color32, Color32) {
 /// Màu nền thanh tab trên cùng.
 pub(crate) fn bar_fill(dark: bool) -> Color32 {
     if dark {
-        Color32::from_rgb(0x1D, 0x21, 0x29)
+        Color32::from_rgb(0x25, 0x29, 0x30)
     } else {
         Color32::from_rgb(0xEA, 0xEC, 0xEB)
     }
@@ -60,7 +73,7 @@ pub(crate) fn bar_fill(dark: bool) -> Color32 {
 /// Viền mảnh dưới thanh tab trên cùng.
 pub(crate) fn bar_border(dark: bool) -> Color32 {
     if dark {
-        Color32::from_rgb(0x2F, 0x36, 0x42)
+        Color32::from_rgb(0x3B, 0x42, 0x4C)
     } else {
         Color32::from_rgb(0xDC, 0xE1, 0xDF)
     }
@@ -132,12 +145,12 @@ pub(crate) fn home_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
         egui::emath::easing::cubic_out,
     );
     let active_color = if dark {
-        Color32::from_rgb(0xF1, 0xF5, 0xF9)
+        Color32::from_rgb(0xE8, 0xEA, 0xED)
     } else {
         Color32::from_rgb(0x0F, 0x17, 0x2A)
     };
     let inactive_color = if dark {
-        Color32::from_rgb(0xCB, 0xD5, 0xE1)
+        Color32::from_rgb(0xA5, 0xAC, 0xB5)
     } else {
         Color32::from_rgb(0x33, 0x41, 0x55)
     };
@@ -175,11 +188,11 @@ pub(crate) fn home_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
 
         let (grad_top, grad_bottom, border_rgb, border_a, border_hover_a) = if dark {
             (
-                Color32::from_rgb(0x2C, 0x32, 0x3D),
-                Color32::from_rgb(0x23, 0x28, 0x31),
-                (255_u8, 255_u8, 255_u8),
-                26.0_f32,
-                46.0_f32,
+                Color32::from_rgb(0x2B, 0x30, 0x38),
+                Color32::from_rgb(0x25, 0x29, 0x30),
+                (59_u8, 66_u8, 76_u8),
+                210.0_f32,
+                255.0_f32,
             )
         } else {
             (
@@ -190,31 +203,22 @@ pub(crate) fn home_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
                 36.0_f32,
             )
         };
-        let (shadow_norm, shadow_hover, shadow_press) = if dark {
-            (70.0_f32, 105.0_f32, 45.0_f32)
-        } else {
-            (13.0_f32, 20.0_f32, 15.0_f32)
-        };
 
         let painter = ui.painter();
         let hover_alpha = hov_t * (1.0 - act_t);
         if hover_alpha > 0.01 {
             let hover_fill = if dark {
-                Color32::from_rgb(0x27, 0x2C, 0x35)
+                Color32::from_rgb(0x2B, 0x30, 0x38)
             } else {
                 Color32::from_rgb(0xDD, 0xE3, 0xEA)
             };
             painter.rect_filled(btn_rect, radius, hover_fill.gamma_multiply(hover_alpha));
         }
-        if act_t > 0.01 {
-            // box-shadow: ngoài (nhấc nhẹ khi hover, thu nhỏ khi nhấn) + viền sáng trong cạnh trên.
+        if !dark && act_t > 0.01 {
+            // Giữ box-shadow mềm của bản Sáng; bản Tối phân lớp bằng gradient + viền.
             let off_y = lerp_f32(lerp_f32(2.0, 6.0, hov_t), 1.0, press_t) * scale;
             let blur = lerp_f32(lerp_f32(5.0, 14.0, hov_t), 2.0, press_t) * scale;
-            let shadow_a = lerp_f32(
-                lerp_f32(shadow_norm, shadow_hover, hov_t),
-                shadow_press,
-                press_t,
-            );
+            let shadow_a = lerp_f32(lerp_f32(13.0, 20.0, hov_t), 15.0, press_t);
             painter.add(
                 egui::epaint::Shadow {
                     offset: [0, off_y.round().clamp(0.0, 127.0) as i8],
@@ -224,7 +228,8 @@ pub(crate) fn home_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
                 }
                 .as_shape(btn_rect, radius),
             );
-
+        }
+        if act_t > 0.01 {
             paint_vertical_gradient_round_rect(
                 painter,
                 btn_rect,
@@ -235,7 +240,7 @@ pub(crate) fn home_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
 
             // inset 0 1px 0 #ffffff (phiên bản Sáng/Tối)
             let inset = if dark {
-                Color32::from_rgba_unmultiplied(255, 255, 255, (18.0 * act_t).round() as u8)
+                Color32::from_rgba_unmultiplied(255, 255, 255, (10.0 * act_t).round() as u8)
             } else {
                 Color32::WHITE.gamma_multiply(act_t)
             };
@@ -403,7 +408,7 @@ pub(crate) fn tab(
     close_hint: &str,
 ) -> TabOutput {
     let dark = ui.visuals().dark_mode;
-    let accent_color = accent(kind);
+    let accent_color = accent_for(kind, dark);
     let (active_fill, active_text) = active_pill_colors(kind, dark);
     let motion_secs = crate::motion::time(ui.ctx());
     let anim_id = ui.scope_id().with(("nexoffice_tab_anim", id_salt));
@@ -414,7 +419,7 @@ pub(crate) fn tab(
         egui::emath::easing::cubic_out,
     );
     let inactive_text = if dark {
-        Color32::from_rgb(0xCB, 0xD5, 0xE1)
+        Color32::from_rgb(0xA5, 0xAC, 0xB5)
     } else {
         Color32::from_rgb(0x33, 0x41, 0x55)
     };
@@ -478,7 +483,7 @@ pub(crate) fn tab(
         let hover_alpha = hov_t * (1.0 - sel_t);
         if hover_alpha > 0.01 {
             let hover_fill = if dark {
-                Color32::from_rgb(0x27, 0x2C, 0x35)
+                Color32::from_rgb(0x2B, 0x30, 0x38)
             } else {
                 Color32::from_rgb(0xDD, 0xE3, 0xEA)
             };
@@ -497,7 +502,7 @@ pub(crate) fn tab(
                         offset: [0, 3],
                         blur: 10,
                         spread: 0,
-                        color: Color32::from_black_alpha(if dark { 110 } else { 38 }),
+                        color: Color32::from_black_alpha(if dark { 56 } else { 38 }),
                     }
                     .as_shape(pill_rect, PILL_RADIUS),
                 );
@@ -534,8 +539,8 @@ pub(crate) fn tab(
             let (c_fill, c_stroke_color) = if close_resp.hovered() {
                 if dark {
                     (
-                        Color32::from_rgb(0x36, 0x3D, 0x49),
-                        Color32::from_rgb(0x52, 0x5C, 0x6D),
+                        Color32::from_rgb(0x34, 0x3A, 0x43),
+                        Color32::from_rgb(0x4C, 0x53, 0x5D),
                     )
                 } else {
                     (
@@ -545,8 +550,8 @@ pub(crate) fn tab(
                 }
             } else if dark {
                 (
-                    Color32::from_rgb(0x24, 0x29, 0x33),
-                    Color32::from_rgb(0x3E, 0x46, 0x54),
+                    Color32::from_rgb(0x25, 0x29, 0x30),
+                    Color32::from_rgb(0x3B, 0x42, 0x4C),
                 )
             } else {
                 (Color32::WHITE, Color32::from_rgb(0xCB, 0xD5, 0xE1))
@@ -561,12 +566,12 @@ pub(crate) fn tab(
             let c = close_rect.center();
             let icon_color = if close_resp.hovered() || selected {
                 if dark {
-                    Color32::from_rgb(0xF1, 0xF5, 0xF9)
+                    Color32::from_rgb(0xE8, 0xEA, 0xED)
                 } else {
                     Color32::from_rgb(0x1E, 0x29, 0x3B)
                 }
             } else if dark {
-                Color32::from_rgb(0x94, 0xA3, 0xB8)
+                Color32::from_rgb(0xA5, 0xAC, 0xB5)
             } else {
                 Color32::from_rgb(0x64, 0x74, 0x8B)
             };
@@ -603,8 +608,8 @@ pub(crate) fn plus_button(ui: &mut egui::Ui, tooltip: &str) -> Response {
         let (fill, border) = if resp.hovered() {
             if dark {
                 (
-                    Color32::from_rgb(0x2E, 0x34, 0x40),
-                    Color32::from_rgb(0x4D, 0x56, 0x66),
+                    Color32::from_rgb(0x34, 0x3A, 0x43),
+                    Color32::from_rgb(0x4C, 0x53, 0x5D),
                 )
             } else {
                 (
@@ -614,8 +619,8 @@ pub(crate) fn plus_button(ui: &mut egui::Ui, tooltip: &str) -> Response {
             }
         } else if dark {
             (
-                Color32::from_rgb(0x24, 0x29, 0x33),
-                Color32::from_rgb(0x3E, 0x46, 0x54),
+                Color32::from_rgb(0x2B, 0x30, 0x38),
+                Color32::from_rgb(0x3B, 0x42, 0x4C),
             )
         } else {
             (Color32::WHITE, Color32::from_rgb(0xCB, 0xD5, 0xE1))
@@ -628,7 +633,7 @@ pub(crate) fn plus_button(ui: &mut egui::Ui, tooltip: &str) -> Response {
             egui::StrokeKind::Inside,
         );
         let color = if dark {
-            Color32::from_rgb(0xE2, 0xE8, 0xF0)
+            Color32::from_rgb(0xE8, 0xEA, 0xED)
         } else {
             Color32::from_rgb(0x33, 0x41, 0x55)
         };
@@ -663,14 +668,14 @@ pub(crate) fn gear_button(ui: &mut egui::Ui, tooltip: &str) -> Response {
         let painter = ui.painter();
         if resp.hovered() {
             let fill = if dark {
-                Color32::from_rgb(0x27, 0x2C, 0x35)
+                Color32::from_rgb(0x2B, 0x30, 0x38)
             } else {
                 Color32::from_rgb(0xDD, 0xE3, 0xEA)
             };
             painter.rect_filled(rect, PILL_RADIUS, fill);
         }
         let color = if dark {
-            Color32::from_rgb(0xCB, 0xD5, 0xE1)
+            Color32::from_rgb(0xA5, 0xAC, 0xB5)
         } else {
             Color32::from_rgb(0x47, 0x55, 0x69)
         };
@@ -710,12 +715,12 @@ pub(crate) fn window_controls(ui: &mut egui::Ui, is_maximized: bool, is_en: bool
     let dark = ui.visuals().dark_mode;
     let btn_size = vec2(36.0, TAB_HEIGHT);
     let fg = if dark {
-        Color32::from_rgb(0xCB, 0xD5, 0xE1)
+        Color32::from_rgb(0xA5, 0xAC, 0xB5)
     } else {
         Color32::from_rgb(0x47, 0x55, 0x69)
     };
     let hover_bg = if dark {
-        Color32::from_rgb(0x2B, 0x31, 0x3C)
+        Color32::from_rgb(0x34, 0x3A, 0x43)
     } else {
         Color32::from_rgb(0xDD, 0xE3, 0xEA)
     };
@@ -726,7 +731,7 @@ pub(crate) fn window_controls(ui: &mut egui::Ui, is_maximized: bool, is_en: bool
         let hovered = close_resp.hovered();
         if hovered {
             ui.painter()
-                .rect_filled(close_rect, PILL_RADIUS, Color32::from_rgb(0xDC, 0x26, 0x26));
+                .rect_filled(close_rect, PILL_RADIUS, Color32::from_rgb(0xB8, 0x5C, 0x5C));
         }
         let c = close_rect.center();
         let d = 4.5;
@@ -898,7 +903,7 @@ pub(crate) fn separator_tick(ui: &mut egui::Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(6.0, TAB_HEIGHT), Sense::hover());
     if ui.is_rect_visible(rect) {
         let color = if dark {
-            Color32::from_rgb(0x37, 0x41, 0x51)
+            Color32::from_rgb(0x3B, 0x42, 0x4C)
         } else {
             Color32::from_rgb(0xCB, 0xD5, 0xE1)
         };

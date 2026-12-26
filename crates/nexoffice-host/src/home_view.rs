@@ -489,8 +489,10 @@ struct HomePalette {
     text: Color32,
     text_muted: Color32,
     teal: Color32,
+    teal_hover: Color32,
     teal_soft: Color32,
     teal_text: Color32,
+    on_teal: Color32,
     seg_active_bg: Color32,
     seg_active_text: Color32,
 }
@@ -508,8 +510,10 @@ impl HomePalette {
             text: p.text,
             text_muted: p.text_muted,
             teal: p.teal,
+            teal_hover: p.teal_hover,
             teal_soft: p.teal_soft,
             teal_text: p.teal_text,
+            on_teal: p.on_teal,
             seg_active_bg: p.seg_active_bg,
             seg_active_text: p.seg_active_text,
         }
@@ -543,25 +547,25 @@ impl SidebarPalette {
     fn of(dark: bool) -> Self {
         if dark {
             Self {
-                bg: Color32::from_rgb(0x1E, 0x22, 0x2A),
-                border: Color32::from_rgb(0x31, 0x3A, 0x47),
-                brand_name: Color32::from_rgb(0xF1, 0xF5, 0xF9),
-                item_text: Color32::from_rgb(0xCB, 0xD5, 0xE1),
-                item_text_hover: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-                item_hover_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 15),
-                item_active_bg: Color32::from_rgb(0x12, 0x3B, 0x36),
-                item_active_text: Color32::from_rgb(0x6E, 0xE7, 0xB7),
-                count: Color32::from_rgb(0x94, 0xA3, 0xB8),
-                section_title: Color32::from_rgb(0x94, 0xA3, 0xB8),
-                icon_add: Color32::from_rgb(0x34, 0xD3, 0x99),
-                icon_add_hover_bg: Color32::from_rgb(0x1B, 0x3A, 0x35),
-                folder_icon: Color32::from_rgb(0x94, 0xA3, 0xB8),
-                folder_icon_active: Color32::from_rgb(0x34, 0xD3, 0x99),
-                add_folder_text: Color32::from_rgb(0x34, 0xD3, 0x99),
-                add_folder_hover_bg: Color32::from_rgba_unmultiplied(52, 211, 153, 26),
-                settings_text: Color32::from_rgb(0x94, 0xA3, 0xB8),
-                settings_hover_text: Color32::from_rgb(0xF1, 0xF5, 0xF9),
-                settings_hover_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 16),
+                bg: Color32::from_rgb(0x20, 0x23, 0x29),
+                border: Color32::from_rgb(0x3B, 0x42, 0x4C),
+                brand_name: Color32::from_rgb(0xE8, 0xEA, 0xED),
+                item_text: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                item_text_hover: Color32::from_rgb(0xE8, 0xEA, 0xED),
+                item_hover_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 14),
+                item_active_bg: Color32::from_rgb(0x29, 0x44, 0x3F),
+                item_active_text: Color32::from_rgb(0x65, 0xB9, 0xA5),
+                count: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                section_title: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                icon_add: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                icon_add_hover_bg: Color32::from_rgb(0x34, 0x3A, 0x43),
+                folder_icon: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                folder_icon_active: Color32::from_rgb(0x65, 0xB9, 0xA5),
+                add_folder_text: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                add_folder_hover_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 14),
+                settings_text: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                settings_hover_text: Color32::from_rgb(0xE8, 0xEA, 0xED),
+                settings_hover_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 14),
             }
         } else {
             Self {
@@ -987,12 +991,12 @@ pub(crate) fn render_home_view(
                     }
                     if is_recent_view && !entries.is_empty() {
                         let danger_fg = if pal.dark {
-                            Color32::from_rgb(0xF8, 0x71, 0x71)
+                            Color32::from_rgb(0xE6, 0x8A, 0x8A)
                         } else {
                             Color32::from_rgb(0xB9, 0x1C, 0x1C)
                         };
                         let danger_border = if pal.dark {
-                            Color32::from_rgb(0x7F, 0x1D, 0x1D)
+                            Color32::from_rgb(0x6E, 0x3B, 0x3F)
                         } else {
                             Color32::from_rgb(0xF5, 0xC2, 0xC2)
                         };
@@ -1694,13 +1698,13 @@ fn search_box(ui: &mut egui::Ui, pal: &HomePalette, query: &mut String, hint: &s
         let (bg, base_border, hover_border, focus_border, icon_color, text_color, hint_color) =
             if pal.dark {
                 (
-                    Color32::from_rgb(0x25, 0x2A, 0x33),
-                    Color32::from_rgb(0x39, 0x41, 0x4D),
-                    Color32::from_rgb(0x4B, 0x55, 0x65),
-                    Color32::from_rgb(0x38, 0xB7, 0xA0),
-                    Color32::from_rgb(0x94, 0xA3, 0xB8),
-                    Color32::from_rgb(0xF1, 0xF5, 0xF9),
-                    Color32::from_rgb(0x64, 0x74, 0x8B),
+                    Color32::from_rgb(0x2B, 0x30, 0x38),
+                    Color32::from_rgb(0x3B, 0x42, 0x4C),
+                    Color32::from_rgb(0x4C, 0x53, 0x5D),
+                    Color32::from_rgb(0x65, 0xB9, 0xA5),
+                    Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                    Color32::from_rgb(0xE8, 0xEA, 0xED),
+                    Color32::from_rgb(0xA5, 0xAC, 0xB5),
                 )
             } else {
                 (
@@ -1714,7 +1718,7 @@ fn search_box(ui: &mut egui::Ui, pal: &HomePalette, query: &mut String, hint: &s
                 )
             };
         let focus_ring = if pal.dark {
-            Color32::from_rgba_unmultiplied(56, 183, 160, 46)
+            Color32::from_rgba_unmultiplied(101, 185, 165, 44)
         } else {
             Color32::from_rgba_unmultiplied(15, 118, 110, 31)
         };
@@ -1891,13 +1895,13 @@ fn outlined_button(ui: &mut egui::Ui, pal: &HomePalette, label: &str) -> Respons
 
     let (text_color, icon_base, icon_hover, bg, bg_hover, border, border_hover) = if pal.dark {
         (
-            Color32::from_rgb(0xF1, 0xF5, 0xF9),
-            Color32::from_rgb(0x94, 0xA3, 0xB8),
-            Color32::from_rgb(0x38, 0xB7, 0xA0),
-            Color32::from_rgb(0x25, 0x2A, 0x33),
-            Color32::from_rgb(0x2D, 0x33, 0x3E),
-            Color32::from_rgb(0x39, 0x41, 0x4D),
-            Color32::from_rgb(0x4B, 0x55, 0x65),
+            Color32::from_rgb(0xE8, 0xEA, 0xED),
+            Color32::from_rgb(0xA5, 0xAC, 0xB5),
+            Color32::from_rgb(0xE8, 0xEA, 0xED),
+            Color32::from_rgb(0x2B, 0x30, 0x38),
+            Color32::from_rgb(0x34, 0x3A, 0x43),
+            Color32::from_rgb(0x3B, 0x42, 0x4C),
+            Color32::from_rgb(0x4C, 0x53, 0x5D),
         )
     } else {
         (
@@ -1944,9 +1948,9 @@ fn outlined_button(ui: &mut egui::Ui, pal: &HomePalette, label: &str) -> Respons
         let radius = CornerRadius::same(radius_px.round().clamp(1.0, 255.0) as u8);
 
         let painter = ui.painter();
-        // box-shadow: 0 2px 6px rgba(0,0,0,0.04) khi hover.
-        if hov_t > 0.01 {
-            let shadow_alpha = if pal.dark { 55.0 } else { 0.04 * 255.0 } * hov_t;
+        // Chế độ Sáng giữ box-shadow nhẹ khi hover; chế độ Tối phân lớp bằng nền + viền.
+        if !pal.dark && hov_t > 0.01 {
+            let shadow_alpha = 0.04 * 255.0 * hov_t;
             painter.add(
                 egui::epaint::Shadow {
                     offset: [0, (2.0 * scale).round().clamp(0.0, 127.0) as i8],
@@ -1985,9 +1989,9 @@ fn outlined_button(ui: &mut egui::Ui, pal: &HomePalette, label: &str) -> Respons
     resp
 }
 
-/// Nút `.btn-create-new`: nền teal đặc #0f766e, vệt sáng 50% lướt qua khi hover,
-/// icon dấu cộng xoay 90°, hover sậm hơn + bóng teal 0 3px 8px, nhấn co còn 97%.
-fn solid_teal_button(ui: &mut egui::Ui, _pal: &HomePalette, label: &str) -> Response {
+/// Nút `.btn-create-new`: chế độ Tối dùng teal chính, hover teal sáng hơn, không đổ bóng;
+/// chế độ Sáng giữ nền teal đậm #0f766e + bóng mềm như cũ; icon cộng xoay 90°, nhấn co còn 97%.
+fn solid_teal_button(ui: &mut egui::Ui, pal: &HomePalette, label: &str) -> Response {
     let scale = ui_scale_of(ui);
     let ctx = ui.ctx().clone();
     let font_size = 14.0 * scale;
@@ -1995,10 +1999,20 @@ fn solid_teal_button(ui: &mut egui::Ui, _pal: &HomePalette, label: &str) -> Resp
     let gap = 7.0 * scale;
     let icon_size = 16.0 * scale;
     let h = 36.0 * scale;
+    let (fg, bg_base, bg_hover, border) = if pal.dark {
+        (pal.on_teal, pal.teal, pal.teal_hover, pal.teal)
+    } else {
+        (
+            Color32::WHITE,
+            Color32::from_rgb(0x0F, 0x76, 0x6E),
+            Color32::from_rgb(0x0D, 0x69, 0x62),
+            Color32::from_rgb(0x0F, 0x76, 0x6E),
+        )
+    };
     let galley = ui.painter().layout_no_wrap(
         label.to_owned(),
         FontId::proportional(font_size),
-        Color32::WHITE,
+        fg,
     );
     let w = pad_x * 2.0 + icon_size + gap + galley.size().x;
     let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
@@ -2034,14 +2048,11 @@ fn solid_teal_button(ui: &mut egui::Ui, _pal: &HomePalette, label: &str) -> Resp
         let radius_px = 9.0 * scale;
         let radius = CornerRadius::same(radius_px.round().clamp(1.0, 255.0) as u8);
 
-        // background: #0f766e → hover #0d6962; border: 1px solid #0f766e.
-        let bg = Color32::from_rgb(0x0F, 0x76, 0x6E)
-            .lerp_to_gamma(Color32::from_rgb(0x0D, 0x69, 0x62), hov_t);
-        let border = Color32::from_rgb(0x0F, 0x76, 0x6E);
+        // Nền teal chính → teal hover; viền cùng tông, bản Tối không đổ bóng.
+        let bg = bg_base.lerp_to_gamma(bg_hover, hov_t);
 
         let painter = ui.painter();
-        // box-shadow khi hover: 0 3px 8px rgba(15,118,110,0.22).
-        if hov_t > 0.01 {
+        if !pal.dark && hov_t > 0.01 {
             painter.add(
                 egui::epaint::Shadow {
                     offset: [0, (3.0 * scale).round().clamp(0.0, 127.0) as i8],
@@ -2076,14 +2087,14 @@ fn solid_teal_button(ui: &mut egui::Ui, _pal: &HomePalette, label: &str) -> Resp
             painter,
             icon_center,
             icon_size * press_scale,
-            Color32::WHITE,
+            fg,
             std::f32::consts::FRAC_PI_2 * plus_t,
         );
         let text_pos = pos2(
             left + icon_size * press_scale + gap * press_scale,
             btn_rect.center().y - galley.size().y / 2.0,
         );
-        painter.galley(text_pos, galley, Color32::WHITE);
+        painter.galley(text_pos, galley, fg);
     }
     resp
 }
@@ -2189,15 +2200,13 @@ fn quick_create_card(
         } else {
             pal.border
         };
-        if hov_t > 0.01 {
+        if !pal.dark && hov_t > 0.01 {
             painter.add(
                 egui::epaint::Shadow {
                     offset: [0, 3],
                     blur: 10,
                     spread: 0,
-                    color: Color32::from_black_alpha(
-                        ((if pal.dark { 70.0 } else { 24.0 }) * hov_t) as u8,
-                    ),
+                    color: Color32::from_black_alpha((24.0 * hov_t) as u8),
                 }
                 .as_shape(draw_rect, CornerRadius::same(10)),
             );
@@ -2213,7 +2222,7 @@ fn quick_create_card(
             pos2(draw_rect.left() + 14.0, draw_rect.center().y - 16.0),
             vec2(26.0, 32.0),
         );
-        paint_doc_icon(painter, icon_rect, kind, enabled);
+        paint_doc_icon(painter, icon_rect, kind, enabled, pal.dark);
         let text_x = icon_rect.right() + 12.0;
         let title_color = if enabled {
             pal.text_strong
@@ -2421,12 +2430,8 @@ fn view_mode_toggle(ui: &mut egui::Ui, pal: &HomePalette, mode: &mut HomeViewMod
 
 fn preview_tint(kind: ModuleKind, dark: bool) -> Color32 {
     if dark {
-        return match kind {
-            ModuleKind::Word => Color32::from_rgb(0x29, 0x37, 0x46),
-            ModuleKind::Sheet => Color32::from_rgb(0x29, 0x3B, 0x36),
-            ModuleKind::Deck => Color32::from_rgb(0x40, 0x34, 0x2F),
-            ModuleKind::Pdf => Color32::from_rgb(0x3B, 0x30, 0x36),
-        };
+        // Nền thumbnail trung tính theo Soft Graphite, không dùng tông nâu/tím.
+        return Color32::from_rgb(0x24, 0x27, 0x2D);
     }
     match kind {
         ModuleKind::Word => Color32::from_rgb(0xE3, 0xEA, 0xFB),
@@ -2437,8 +2442,14 @@ fn preview_tint(kind: ModuleKind, dark: bool) -> Color32 {
 }
 
 /// Vẽ icon tài liệu vector có góc gấp và chữ/biểu tượng đặc trưng (`W`, `X`, `P`, `PDF`).
-pub(crate) fn paint_doc_icon(painter: &egui::Painter, rect: Rect, kind: ModuleKind, enabled: bool) {
-    let base = tab_strip::accent(kind);
+pub(crate) fn paint_doc_icon(
+    painter: &egui::Painter,
+    rect: Rect,
+    kind: ModuleKind,
+    enabled: bool,
+    dark: bool,
+) {
+    let base = tab_strip::accent_for(kind, dark);
     let fill = if enabled {
         base
     } else {
@@ -2600,15 +2611,13 @@ fn document_grid_card(
             resp.hovered() || close_hovered,
         );
         let painter = ui.painter();
-        if hov_t > 0.01 {
+        if !pal.dark && hov_t > 0.01 {
             painter.add(
                 egui::epaint::Shadow {
                     offset: [0, 4],
                     blur: 14,
                     spread: 0,
-                    color: Color32::from_black_alpha(
-                        ((if pal.dark { 85.0 } else { 28.0 }) * hov_t) as u8,
-                    ),
+                    color: Color32::from_black_alpha((28.0 * hov_t) as u8),
                 }
                 .as_shape(rect, CornerRadius::same(10)),
             );
@@ -2616,13 +2625,14 @@ fn document_grid_card(
         let stroke_color = if selected {
             pal.teal
         } else {
-            pal.border.lerp_to_gamma(pal.teal, 0.55 * hov_t)
+            pal.border.lerp_to_gamma(pal.text_muted, 0.45 * hov_t)
         };
         painter.rect(
             rect,
             CornerRadius::same(10),
             if selected {
-                pal.card_bg.lerp_to_gamma(pal.teal_soft, 0.35)
+                pal.card_bg
+                    .lerp_to_gamma(pal.teal_soft, if pal.dark { 1.0 } else { 0.35 })
             } else {
                 pal.card_bg.lerp_to_gamma(pal.card_hover, 0.35 * hov_t)
             },
@@ -2643,9 +2653,9 @@ fn document_grid_card(
             preview_tint(entry.kind, pal.dark),
         );
         if let Some(tex) = thumb {
-            paint_thumbnail_image(painter, top_rect, tex, entry.kind);
+            paint_thumbnail_image(painter, top_rect, tex, entry.kind, pal.dark);
         } else {
-            paint_mini_preview(painter, top_rect, entry.kind);
+            paint_mini_preview(painter, top_rect, entry.kind, pal.dark);
         }
 
         if select_mode {
@@ -2732,22 +2742,25 @@ fn paint_thumbnail_image(
     area: Rect,
     tex: &TextureHandle,
     kind: ModuleKind,
+    dark: bool,
 ) {
     let size = tex.size_vec2();
     if size.x <= 0.0 || size.y <= 0.0 {
-        paint_mini_preview(painter, area, kind);
+        paint_mini_preview(painter, area, kind, dark);
         return;
     }
     let avail = area.shrink2(vec2(14.0, 9.0));
     let scale = (avail.width() / size.x).min(avail.height() / size.y);
     let draw_size = vec2(size.x * scale, size.y * scale);
     let img_rect = Rect::from_center_size(area.center(), draw_size);
-    // Đổ bóng mềm nhẹ dưới tờ giấy thu nhỏ
-    painter.rect_filled(
-        img_rect.translate(vec2(0.0, 2.0)),
-        CornerRadius::same(3),
-        Color32::from_black_alpha(28),
-    );
+    // Bản Sáng giữ bóng mềm dưới tờ giấy; bản Tối phân lớp bằng tờ giấy sáng trên nền thumbnail.
+    if !dark {
+        painter.rect_filled(
+            img_rect.translate(vec2(0.0, 2.0)),
+            CornerRadius::same(3),
+            Color32::from_black_alpha(28),
+        );
+    }
     painter.rect_filled(img_rect, CornerRadius::same(2), Color32::WHITE);
     painter.image(
         tex.id(),
@@ -2763,8 +2776,8 @@ fn paint_thumbnail_image(
     );
 }
 
-fn paint_mini_preview(painter: &egui::Painter, area: Rect, kind: ModuleKind) {
-    let accent = tab_strip::accent(kind);
+fn paint_mini_preview(painter: &egui::Painter, area: Rect, kind: ModuleKind, dark: bool) {
+    let accent = tab_strip::accent_for(kind, dark);
     let sheet_bg = Color32::WHITE;
     let muted_line = Color32::from_rgb(0xCB, 0xD5, 0xE1);
     let light_block = Color32::from_rgb(0xE2, 0xE8, 0xF0);
@@ -2973,7 +2986,7 @@ fn document_list_row(
         let border_col = if selected {
             pal.teal
         } else {
-            pal.border.lerp_to_gamma(pal.teal, 0.25 * hov_t)
+            pal.border.lerp_to_gamma(pal.text_muted, 0.4 * hov_t)
         };
         painter.rect(
             rect,
@@ -2993,7 +3006,7 @@ fn document_list_row(
             x += 26.0;
         }
         let badge = Rect::from_center_size(pos2(x + 8.0, rect.center().y), vec2(18.0, 22.0));
-        paint_doc_icon(painter, badge, entry.kind, true);
+        paint_doc_icon(painter, badge, entry.kind, true, pal.dark);
 
         let meta = entry_meta(entry, is_en, pinned);
         let meta_galley = painter.layout_no_wrap(
@@ -3124,7 +3137,7 @@ fn paint_checkbox(painter: &egui::Painter, rect: Rect, checked: bool, pal: &Home
         egui::StrokeKind::Inside,
     );
     if checked {
-        let s = Stroke::new(1.8, Color32::WHITE);
+        let s = Stroke::new(1.8, pal.on_teal);
         let c = rect.center();
         painter.line_segment([c + vec2(-3.8, 0.2), c + vec2(-1.0, 3.0)], s);
         painter.line_segment([c + vec2(-1.0, 3.0), c + vec2(4.2, -3.0)], s);
@@ -3140,7 +3153,7 @@ fn paint_remove_button(
 ) {
     let fg = if hovered {
         if dark {
-            Color32::from_rgb(0xF8, 0x71, 0x71)
+            Color32::from_rgb(0xE6, 0x8A, 0x8A)
         } else {
             Color32::from_rgb(0xDC, 0x26, 0x26)
         }
@@ -3149,7 +3162,7 @@ fn paint_remove_button(
     };
     if hovered {
         let bg = if dark {
-            Color32::from_rgba_unmultiplied(0xF8, 0x71, 0x71, 38)
+            Color32::from_rgba_unmultiplied(0xE6, 0x8A, 0x8A, 38)
         } else {
             Color32::from_rgba_unmultiplied(0xDC, 0x26, 0x26, 26)
         };
@@ -3165,19 +3178,19 @@ fn paint_remove_button(
 fn paint_remove_circle(painter: &egui::Painter, rect: Rect, hovered: bool, dark: bool) {
     let bg = if hovered {
         if dark {
-            Color32::from_rgb(0xB9, 0x1C, 0x1C)
+            Color32::from_rgb(0xA3, 0x4F, 0x4F)
         } else {
             Color32::from_rgb(0xDC, 0x26, 0x26)
         }
     } else if dark {
-        Color32::from_rgba_unmultiplied(0x1E, 0x23, 0x2B, 220)
+        Color32::from_rgba_unmultiplied(0x20, 0x23, 0x29, 220)
     } else {
         Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 235)
     };
     let fg = if hovered {
         Color32::WHITE
     } else if dark {
-        Color32::from_rgb(0xCB, 0xD5, 0xE1)
+        Color32::from_rgb(0xA5, 0xAC, 0xB5)
     } else {
         Color32::from_rgb(0x47, 0x55, 0x69)
     };

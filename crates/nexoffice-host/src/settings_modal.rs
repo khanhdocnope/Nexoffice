@@ -128,6 +128,7 @@ struct ModalPalette {
     accent: Color32,
     accent_soft: Color32,
     accent_text: Color32,
+    on_teal: Color32,
     danger_text: Color32,
     danger_border: Color32,
     seg_bg: Color32,
@@ -152,6 +153,7 @@ impl ModalPalette {
             accent: p.teal,
             accent_soft: p.teal_soft,
             accent_text: p.teal_text,
+            on_teal: p.on_teal,
             danger_text: p.danger_text,
             danger_border: p.danger_border,
             seg_bg: p.seg_bg,
@@ -197,29 +199,29 @@ impl SidebarPalette {
         if dark {
             Self {
                 scale,
-                bg: Color32::from_rgb(0x1E, 0x22, 0x2A),
-                border: Color32::from_rgb(0x31, 0x3A, 0x47),
-                search_bg: Color32::from_rgb(0x25, 0x2B, 0x35),
-                search_focus_bg: Color32::from_rgb(0x2A, 0x31, 0x3D),
-                search_border: Color32::from_rgb(0x33, 0x41, 0x55),
-                search_border_hover: Color32::from_rgb(0x47, 0x55, 0x69),
-                search_focus_border: Color32::from_rgb(0x34, 0xD3, 0x99),
-                search_focus_ring: Color32::from_rgba_unmultiplied(16, 185, 129, 56),
-                search_icon: Color32::from_rgb(0x94, 0xA3, 0xB8),
-                input_text: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-                placeholder: Color32::from_rgb(0x64, 0x74, 0x8B),
-                group_title: Color32::from_rgb(0x94, 0xA3, 0xB8),
-                text: Color32::from_rgb(0xCB, 0xD5, 0xE1),
-                text_hover: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-                text_active: Color32::from_rgb(0x6E, 0xE7, 0xB7),
-                icon: Color32::from_rgb(0x94, 0xA3, 0xB8),
-                icon_active: Color32::from_rgb(0x34, 0xD3, 0x99),
-                hover_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 15),
-                active_bg: Color32::from_rgb(0x12, 0x3B, 0x36),
-                active_bar: Color32::from_rgb(0x34, 0xD3, 0x99),
-                knob_fill: Color32::from_rgb(0x1E, 0x22, 0x2A),
-                knob_fill_hover: Color32::from_rgb(0x25, 0x2B, 0x35),
-                knob_fill_active: Color32::from_rgb(0x12, 0x3B, 0x36),
+                bg: Color32::from_rgb(0x20, 0x23, 0x29),
+                border: Color32::from_rgb(0x3B, 0x42, 0x4C),
+                search_bg: Color32::from_rgb(0x2B, 0x30, 0x38),
+                search_focus_bg: Color32::from_rgb(0x34, 0x3A, 0x43),
+                search_border: Color32::from_rgb(0x3B, 0x42, 0x4C),
+                search_border_hover: Color32::from_rgb(0x4C, 0x53, 0x5D),
+                search_focus_border: Color32::from_rgb(0x65, 0xB9, 0xA5),
+                search_focus_ring: Color32::from_rgba_unmultiplied(101, 185, 165, 48),
+                search_icon: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                input_text: Color32::from_rgb(0xE8, 0xEA, 0xED),
+                placeholder: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                group_title: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                text: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                text_hover: Color32::from_rgb(0xE8, 0xEA, 0xED),
+                text_active: Color32::from_rgb(0x65, 0xB9, 0xA5),
+                icon: Color32::from_rgb(0xA5, 0xAC, 0xB5),
+                icon_active: Color32::from_rgb(0x65, 0xB9, 0xA5),
+                hover_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 14),
+                active_bg: Color32::from_rgb(0x29, 0x44, 0x3F),
+                active_bar: Color32::from_rgb(0x65, 0xB9, 0xA5),
+                knob_fill: Color32::from_rgb(0x20, 0x23, 0x29),
+                knob_fill_hover: Color32::from_rgb(0x2B, 0x30, 0x38),
+                knob_fill_active: Color32::from_rgb(0x29, 0x44, 0x3F),
             }
         } else {
             Self {
@@ -1843,11 +1845,13 @@ fn segmented_choice<T: Copy + PartialEq>(
                 ui.painter()
                     .rect_filled(rect, CornerRadius::same(6), pal.seg_active_bg);
             } else if resp.hovered() {
-                ui.painter().rect_filled(
-                    rect,
-                    CornerRadius::same(6),
-                    Color32::from_black_alpha(12),
-                );
+                let hover = if pal.dark {
+                    Color32::from_white_alpha(12)
+                } else {
+                    Color32::from_black_alpha(12)
+                };
+                ui.painter()
+                    .rect_filled(rect, CornerRadius::same(6), hover);
             }
             let fg = if active {
                 pal.seg_active_text
@@ -1909,17 +1913,31 @@ fn toggle_switch(ui: &mut egui::Ui, ui_scale: f32, on: &mut bool) -> Response {
         Color32::from_rgb(ch(a.r(), b.r()), ch(a.g(), b.g()), ch(a.b(), b.b()))
     };
 
+    let pal = crate::theme::Palette::of(ui.visuals().dark_mode);
     let blue = Color32::from_rgb(0x00, 0x7B, 0xFF);
     let gray = Color32::from_rgb(0xAD, 0xB5, 0xBD);
-    let track_fill = mix(Color32::WHITE, blue);
-    let track_border = mix(gray, blue);
-    let knob_fill = mix(gray, Color32::WHITE);
+    let (off_track, off_border, off_knob, on_track, on_border, on_knob, focus) = if pal.dark {
+        (
+            Color32::from_rgb(0x2B, 0x30, 0x38),
+            Color32::from_rgb(0x3B, 0x42, 0x4C),
+            Color32::from_rgb(0xA5, 0xAC, 0xB5),
+            pal.teal,
+            pal.teal,
+            pal.on_teal,
+            pal.teal,
+        )
+    } else {
+        (Color32::WHITE, gray, gray, blue, blue, Color32::WHITE, blue)
+    };
+    let track_fill = mix(off_track, on_track);
+    let track_border = mix(off_border, on_border);
+    let knob_fill = mix(off_knob, on_knob);
 
     if resp.has_focus() {
         ui.painter().rect_stroke(
             rect.expand(1.0),
             CornerRadius::same(31),
-            Stroke::new(1.0, blue),
+            Stroke::new(1.0, focus),
             egui::StrokeKind::Middle,
         );
     }
@@ -2001,7 +2019,7 @@ fn action_button(
 fn primary_button(ui: &mut egui::Ui, pal: &ModalPalette, label: &str) -> bool {
     let galley =
         ui.painter()
-            .layout_no_wrap(label.to_owned(), FontId::proportional(12.2), Color32::WHITE);
+            .layout_no_wrap(label.to_owned(), FontId::proportional(12.2), pal.on_teal);
     let w = (galley.size().x + 24.0).max(86.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 29.0), Sense::click());
     if ui.is_rect_visible(rect) {
@@ -2017,7 +2035,7 @@ fn primary_button(ui: &mut egui::Ui, pal: &ModalPalette, label: &str) -> bool {
                 rect.center().y - galley.size().y / 2.0,
             ),
             galley,
-            Color32::WHITE,
+            pal.on_teal,
         );
     }
     resp.clicked()
@@ -2084,8 +2102,8 @@ fn theme_option_card(
                 ui.painter().rect(
                     swatch,
                     CornerRadius::same(5),
-                    Color32::from_rgb(0x16, 0x1A, 0x20),
-                    Stroke::new(1.0, Color32::from_rgb(0x33, 0x41, 0x55)),
+                    Color32::from_rgb(0x24, 0x27, 0x2D),
+                    Stroke::new(1.0, Color32::from_rgb(0x3B, 0x42, 0x4C)),
                     egui::StrokeKind::Inside,
                 );
                 ui.painter().rect_filled(
@@ -2099,7 +2117,7 @@ fn theme_option_card(
                         sw: 0,
                         se: 0,
                     },
-                    Color32::from_rgb(0x22, 0x28, 0x31),
+                    Color32::from_rgb(0x25, 0x29, 0x30),
                 );
             }
             HostTheme::System => {
@@ -2122,7 +2140,7 @@ fn theme_option_card(
                         sw: 0,
                         se: 5,
                     },
-                    Color32::from_rgb(0x16, 0x1A, 0x20),
+                    Color32::from_rgb(0x24, 0x27, 0x2D),
                 );
                 ui.painter().rect_stroke(
                     swatch,

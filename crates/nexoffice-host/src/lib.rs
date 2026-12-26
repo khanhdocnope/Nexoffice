@@ -601,14 +601,16 @@ impl NexHostState {
         match self.settings.theme {
             HostTheme::System => {
                 ctx.set_theme(egui::ThemePreference::System);
+                ctx.set_visuals_of(egui::Theme::Light, theme::visuals(false));
+                ctx.set_visuals_of(egui::Theme::Dark, theme::visuals(true));
             }
             HostTheme::Light => {
                 ctx.set_theme(egui::ThemePreference::Light);
-                ctx.set_visuals_of(egui::Theme::Light, egui::Visuals::light());
+                ctx.set_visuals_of(egui::Theme::Light, theme::visuals(false));
             }
             HostTheme::Dark => {
                 ctx.set_theme(egui::ThemePreference::Dark);
-                ctx.set_visuals_of(egui::Theme::Dark, egui::Visuals::dark());
+                ctx.set_visuals_of(egui::Theme::Dark, theme::visuals(true));
             }
         }
         if let Some((pref, mod_dark)) = self.resolve_module_theme(host_dark) {
