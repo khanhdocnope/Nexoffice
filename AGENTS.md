@@ -1,7 +1,7 @@
 <!-- craft-agents:start source=5b1a2b1982fe7c774739d06d4a3818033cf4884c sha256=41dc0e35957946bfe7639237fbf1eca92093fe7f6bd76a778779c359c4e4a82a -->
 # Rules for agents in Craft repositories
 
-Source: `standards/app-agents.md` in storytold/craft-contrib; do not edit this copy. Standards are https://github.com/storytold/craft-contrib/blob/main/standards/<name>.md.
+Source: `standards/app-agents.md` in storytold/craft-contrib; Do not edit this copy unless explicitly requested by the user. Standards are https://github.com/storytold/craft-contrib/blob/main/standards/<name>.md.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119 and RFC 8174. When you depart from a SHOULD, say so and why in the PR.
 

@@ -48,7 +48,6 @@ allow-git = [
     "https://github.com/datanur/winprint.rs",
     "https://github.com/datanur/integrations",
 ]
-allow-org = { github = ["datanur"] }
 
 [advisories]
 yanked = "deny"
@@ -69,6 +68,10 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained; Linux a11y stack via accesskit_unix" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained; Linux a11y stack via accesskit_unix" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained; Linux a11y stack via accesskit_unix" },
+    # zbus 5.19.0: malformed D-Bus header field (RUSTSEC-2026-0724). zbus is only the Linux D-Bus
+    # stack (accesskit_unix/atspi, arboard/wl-clipboard) plus a pdfcraft-platform dev-dependency;
+    # it is not linked into the Windows NexOffice.exe. Revisit when the zbus stack is upgraded.
+    { id = "RUSTSEC-2026-0724", reason = "zbus D-Bus path is Linux-only + dev-dep; not linked into Windows exe" },
     # chrono is unmaintained (no vulnerability, every version affected, no release to move to).
     # The Rust house rules require time to go through chrono, and craft-libs (craft-pdf,
     # craft-pkcs7, craft-mime, craft-update) depend on it, so a successor is chosen in
