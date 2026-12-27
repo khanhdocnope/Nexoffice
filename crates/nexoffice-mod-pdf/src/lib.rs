@@ -15,8 +15,10 @@ use pdfcraft_ui_egui::{OpenOutcome, PdfCraftApp, SaveTarget};
 pub struct PdfConfig {
     /// Ngôn ngữ giao diện ưu tiên (`"auto"`, `"en"`, `"vi"`, ...). `None` giữ cấu hình đã lưu.
     pub language: Option<String>,
-    /// Thư mục lưu cấu hình & recovery của PdfCraft. `None` dùng thư mục mặc định của NexOffice.
+    /// Thư mục lưu cấu hình của PdfCraft. `None` dùng thư mục mặc định của NexOffice.
     pub data_dir: Option<PathBuf>,
+    /// Thư mục recovery riêng của tab này (host cấp). `None` giữ hành vi cũ: tắt recovery khi nhúng.
+    pub recovery_dir: Option<PathBuf>,
     /// Bật/tắt đọc và ghi cấu hình ra đĩa (`None`: tự động, tắt trong test và khi đặt `NEXOFFICE_NO_PREFS`).
     pub load_prefs: Option<bool>,
 }
@@ -35,9 +37,16 @@ impl PdfConfig {
         self
     }
 
+    /// Bật recovery của tab này vào `dir` (thư mục riêng do host cấp, thay vì tắt như trước).
+    pub fn with_recovery_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.recovery_dir = Some(dir.into());
+        self
+    }
+
     /// Chạy hoàn toàn trong bộ nhớ, không đọc/ghi cấu hình hay recovery ra đĩa.
     pub fn without_persistence(mut self) -> Self {
         self.data_dir = None;
+        self.recovery_dir = None;
         self.load_prefs = Some(false);
         self
     }
@@ -91,7 +100,12 @@ fn build_embedded_app(ctx: &egui::Context, config: &PdfConfig) -> PdfCraftApp {
     if let Some(dir) = settings_dir.as_ref() {
         ocr_models::register_models_dir(&dir.join("models"));
     }
-    let mut app = PdfCraftApp::new_embedded(ctx, settings_dir);
+    let recovery_dir = if settings_dir.is_some() {
+        config.recovery_dir.clone()
+    } else {
+        None
+    };
+    let mut app = PdfCraftApp::new_embedded(ctx, settings_dir, recovery_dir);
     if let Some(lang) = config.language.as_deref() {
         app.set_language_for_host(lang);
     }

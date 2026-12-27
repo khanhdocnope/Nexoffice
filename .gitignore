@@ -11,3 +11,6 @@ upstream/*.zip
 .DS_Store
 Thumbs.db
 .agents/rules/readme-and-ci.md
+
+# Ghi chú suy luận của agent (chỉ giữ máy local)
+note/

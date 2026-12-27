@@ -105,11 +105,14 @@ pub enum CloseDecision {
 }
 
 /// Hàm mở một tệp thành module (do app đăng ký cho từng `ModuleKind`).
+/// Tham số cuối là thư mục recovery riêng của tab do host cấp (`None` khi host không có
+/// `data_dir`, module tự dùng mặc định của mình).
 pub type OpenerFn =
-    Box<dyn Fn(&egui::Context, &Path) -> Result<Box<dyn NexDocumentModule>, String>>;
+    Box<dyn Fn(&egui::Context, &Path, Option<&Path>) -> Result<Box<dyn NexDocumentModule>, String>>;
 
-/// Hàm tạo tài liệu trống mới (do app đăng ký cho từng `ModuleKind`).
-pub type BlankCreatorFn = Box<dyn Fn(&egui::Context) -> Result<Box<dyn NexDocumentModule>, String>>;
+/// Hàm tạo tài liệu trống mới (do app đăng ký cho từng `ModuleKind`); tham số cuối như [`OpenerFn`].
+pub type BlankCreatorFn =
+    Box<dyn Fn(&egui::Context, Option<&Path>) -> Result<Box<dyn NexDocumentModule>, String>>;
 
 /// Kết quả một lần lưu. `Pending`: đang chờ hộp thoại (Save As) của module; host theo dõi `save_pending`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,6 +201,9 @@ pub trait NexDocumentModule {
 pub struct TabEntry {
     pub id: TabId,
     pub module: Box<dyn NexDocumentModule>,
+    /// Thư mục recovery riêng của tab (host cấp khi tạo tab qua opener/blank creator);
+    /// `None` với tab tạo trực tiếp bằng `open_tab` (test/preview).
+    pub recovery_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -232,6 +238,8 @@ pub struct NexHostState {
     tabs: Vec<TabEntry>,
     active_index: usize,
     pending_close: Option<TabId>,
+    /// Tab mà hộp "Lưu thay đổi?" đã phát âm thanh thông báo rồi (phát 1 lần khi prompt hiện lên).
+    close_prompt_sound_for: Option<TabId>,
     openers: HashMap<ModuleKind, OpenerFn>,
     blank_creators: HashMap<ModuleKind, BlankCreatorFn>,
     picker: Option<PickerWithFrameFn>,
@@ -296,6 +304,7 @@ impl Default for NexHostState {
             tabs: Vec::new(),
             active_index: 0,
             pending_close: None,
+            close_prompt_sound_for: None,
             openers: HashMap::new(),
             blank_creators: HashMap::new(),
             picker: None,
@@ -340,7 +349,23 @@ impl NexHostState {
 }
 
 impl NexHostState {
-    pub fn open_tab(&mut self, mut module: Box<dyn NexDocumentModule>) -> TabId {
+    fn alloc_tab_id(&mut self) -> TabId {
+        let id = TabId(self.next_id);
+        self.next_id = self.next_id.saturating_add(1);
+        id
+    }
+
+    pub fn open_tab(&mut self, module: Box<dyn NexDocumentModule>) -> TabId {
+        let id = self.alloc_tab_id();
+        self.open_tab_with_id(id, module, None)
+    }
+
+    fn open_tab_with_id(
+        &mut self,
+        id: TabId,
+        mut module: Box<dyn NexDocumentModule>,
+        recovery_dir: Option<PathBuf>,
+    ) -> TabId {
         module.set_language(self.settings.language.as_pref());
         if let Some((_, _, dark)) = self.applied_theme
             && let Some((pref, mod_dark)) = self.resolve_module_theme(dark)
@@ -350,9 +375,11 @@ impl NexHostState {
         if let Some(path) = module.file_path() {
             persistence::record_recent_path(&mut self.recent_files, path);
         }
-        let id = TabId(self.next_id);
-        self.next_id = self.next_id.saturating_add(1);
-        self.tabs.push(TabEntry { id, module });
+        self.tabs.push(TabEntry {
+            id,
+            module,
+            recovery_dir,
+        });
         self.active_index = self.tabs.len().saturating_sub(1);
         self.home_active = false;
         self.persist_recent_and_session();
@@ -371,14 +398,50 @@ impl NexHostState {
         self.blank_creators.contains_key(&kind)
     }
 
+    /// Thư mục recovery riêng cho một tab sắp tạo (`<data_dir>/recovery/<kind>/tab-<id>`),
+    /// tạo sẵn trên đĩa. `None` khi host không có `data_dir` hoặc tạo thư mục thất bại —
+    /// module khi đó tự dùng thư mục mặc định của mình.
+    fn prepare_recovery_dir(&self, kind: ModuleKind, id: TabId) -> Option<PathBuf> {
+        let kind_slug = match kind {
+            ModuleKind::Sheet => "sheet",
+            ModuleKind::Deck => "deck",
+            ModuleKind::Word => "word",
+            ModuleKind::Pdf => "pdf",
+        };
+        let dir = self
+            .data_dir
+            .as_ref()?
+            .join("recovery")
+            .join(kind_slug)
+            .join(format!("tab-{}", id.0));
+        std::fs::create_dir_all(&dir).ok()?;
+        Some(dir)
+    }
+
     /// Tạo tài liệu trống mới theo `ModuleKind` đã đăng ký.
     pub fn new_blank(&mut self, ctx: &egui::Context, kind: ModuleKind) -> Result<TabId, String> {
-        let creator = self
-            .blank_creators
-            .get(&kind)
-            .ok_or_else(|| format!("Chưa hỗ trợ tạo mới cho module {kind:?}"))?;
-        let module = creator(ctx)?;
-        Ok(self.open_tab(module))
+        if !self.blank_creators.contains_key(&kind) {
+            return Err(format!("Chưa hỗ trợ tạo mới cho module {kind:?}"));
+        }
+        let id = self.alloc_tab_id();
+        let recovery_dir = self.prepare_recovery_dir(kind, id);
+        let result = {
+            let creator = self
+                .blank_creators
+                .get(&kind)
+                .ok_or_else(|| format!("Chưa hỗ trợ tạo mới cho module {kind:?}"))?;
+            creator(ctx, recovery_dir.as_deref())
+        };
+        let module = match result {
+            Ok(module) => module,
+            Err(err) => {
+                if let Some(dir) = recovery_dir.as_ref() {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                return Err(err);
+            }
+        };
+        Ok(self.open_tab_with_id(id, module, recovery_dir))
     }
 
     pub fn set_picker(&mut self, picker: PickerFn) {
@@ -757,15 +820,25 @@ impl NexHostState {
                 return Ok(tab.id);
             }
         }
+        let id = self.alloc_tab_id();
+        let recovery_dir = self.prepare_recovery_dir(kind, id);
         let module = {
             let opener = self
                 .openers
                 .get(&kind)
                 .ok_or_else(|| format!("Chưa gắn module {kind:?} vào host"))?;
-            opener(ctx, path)?
+            match opener(ctx, path, recovery_dir.as_deref()) {
+                Ok(module) => module,
+                Err(err) => {
+                    if let Some(dir) = recovery_dir.as_ref() {
+                        let _ = std::fs::remove_dir_all(dir);
+                    }
+                    return Err(err);
+                }
+            }
         };
         persistence::record_recent_path(&mut self.recent_files, path);
-        Ok(self.open_tab(module))
+        Ok(self.open_tab_with_id(id, module, recovery_dir))
     }
 
     /// Mở tệp và ghi lỗi vào thanh thông báo của host thay vì nuốt lỗi.
@@ -1798,6 +1871,17 @@ impl NexHostState {
             self.home_active = true;
         }
         let _ = self.save_session();
+        // Đóng sạch: dọn thư mục recovery riêng của tab đã đóng. Tiến trình đã bị giết
+        // (crash) không qua đây nên bản sao chưa khôi phục vẫn còn nguyên trên đĩa.
+        let TabEntry {
+            module,
+            recovery_dir,
+            ..
+        } = removed_tab;
+        drop(module);
+        if let Some(dir) = recovery_dir {
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 
     fn persist_recent_and_session(&self) {
@@ -1915,8 +1999,13 @@ impl NexHostState {
                 egui::UserAttentionType::Critical,
             ));
             ctx.request_repaint();
+            let prompt_before = self.pending_close;
             self.quit_pending = true;
             self.advance_quit(ctx);
+            // Bấm X lần nữa khi hộp thoại đang mở: hộp vẫn là cái cũ nên phát lại tiếng.
+            if prompt_before.is_some() && self.pending_close == prompt_before {
+                modals::play_close_prompt_sound();
+            }
         }
     }
 
@@ -1942,6 +2031,15 @@ impl NexHostState {
 
     pub fn pending_close_id(&self) -> Option<TabId> {
         self.pending_close
+    }
+
+    /// Trả về `true` đúng một lần cho mỗi lần prompt của tab `id` hiện lên (để phát tiếng).
+    fn should_play_close_prompt_sound(&mut self, id: TabId) -> bool {
+        if self.close_prompt_sound_for == Some(id) {
+            return false;
+        }
+        self.close_prompt_sound_for = Some(id);
+        true
     }
 
     pub fn last_notice(&self) -> Option<&str> {
@@ -2152,6 +2250,17 @@ mod tests {
     }
 
     #[test]
+    fn close_prompt_sound_plays_once_per_prompt() {
+        let mut host = NexHostState::default();
+        let id = host.open_tab(DummyMod::boxed(true, None));
+        assert!(host.should_play_close_prompt_sound(id));
+        assert!(!host.should_play_close_prompt_sound(id));
+        // Prompt đóng/cancel thì lần mở sau của cùng tab phát lại tiếng.
+        host.close_prompt_sound_for = None;
+        assert!(host.should_play_close_prompt_sound(id));
+    }
+
+    #[test]
     fn clean_tab_closes_and_fixes_active_index() {
         let mut host = NexHostState::default();
         let a = host.open_tab(DummyMod::boxed(false, None));
@@ -2196,7 +2305,7 @@ mod tests {
         assert!(host.open_path(&ctx, Path::new("a.xlsx")).is_err());
         host.register_opener(
             ModuleKind::Sheet,
-            Box::new(|_, p| Ok(DummyMod::boxed(false, p.to_str()))),
+            Box::new(|_, p, _| Ok(DummyMod::boxed(false, p.to_str()))),
         );
         let first = host.open_path(&ctx, Path::new("a.xlsx"));
         let second = host.open_path(&ctx, Path::new("a.xlsx"));
@@ -2226,7 +2335,7 @@ mod tests {
         assert!(host.new_blank(&ctx, ModuleKind::Sheet).is_err());
         host.register_blank_creator(
             ModuleKind::Sheet,
-            Box::new(|_| {
+            Box::new(|_, _recovery| {
                 Ok(Box::new(DummyMod::raw(
                     ModuleKind::Sheet,
                     "Book1",
@@ -2237,7 +2346,7 @@ mod tests {
         );
         host.register_blank_creator(
             ModuleKind::Word,
-            Box::new(|_| {
+            Box::new(|_, _recovery| {
                 Ok(Box::new(DummyMod::raw(
                     ModuleKind::Word,
                     "Document 1",
@@ -2360,11 +2469,11 @@ mod tests {
             host.set_data_dir(Some(dir.clone()));
             host.register_opener(
                 ModuleKind::Sheet,
-                Box::new(|_, p| Ok(DummyMod::boxed(false, p.to_str()))),
+                Box::new(|_, p, _| Ok(DummyMod::boxed(false, p.to_str()))),
             );
             host.register_opener(
                 ModuleKind::Word,
-                Box::new(|_, p| Ok(DummyMod::boxed(false, p.to_str()))),
+                Box::new(|_, p, _| Ok(DummyMod::boxed(false, p.to_str()))),
             );
             let ctx = egui::Context::default();
             assert!(host.open_path(&ctx, &file_a).is_ok());
@@ -2377,11 +2486,11 @@ mod tests {
         restored.set_data_dir(Some(dir.clone()));
         restored.register_opener(
             ModuleKind::Sheet,
-            Box::new(|_, p| Ok(DummyMod::boxed(false, p.to_str()))),
+            Box::new(|_, p, _| Ok(DummyMod::boxed(false, p.to_str()))),
         );
         restored.register_opener(
             ModuleKind::Word,
-            Box::new(|_, p| Ok(DummyMod::boxed(false, p.to_str()))),
+            Box::new(|_, p, _| Ok(DummyMod::boxed(false, p.to_str()))),
         );
         let ctx = egui::Context::default();
         let errs = restored.restore_session(&ctx);
@@ -2639,7 +2748,7 @@ mod tests {
         let _ = persistence::save_recent_to(&dir, &host.recent_files);
         host.register_opener(
             ModuleKind::Word,
-            Box::new(|_ctx, path| {
+            Box::new(|_ctx, path, _recovery| {
                 Err(format!(
                     "{}: The system cannot find the file specified.",
                     path.display()
@@ -2709,7 +2818,7 @@ mod tests {
         let ctx = egui::Context::default();
         host.register_opener(
             ModuleKind::Word,
-            Box::new(|_ctx, path| Ok(DummyMod::boxed(false, path.to_str()))),
+            Box::new(|_ctx, path, _recovery| Ok(DummyMod::boxed(false, path.to_str()))),
         );
         let a = host.open_path(&ctx, Path::new("C:/a.docx")).unwrap();
         let b = host.open_path(&ctx, Path::new("C:/b.docx")).unwrap();
@@ -2728,6 +2837,42 @@ mod tests {
         let reopened = host.reopen_last_closed_tab(&ctx).unwrap();
         assert!(reopened.is_some());
         assert!(host.closed_tabs.is_empty());
+    }
+
+    #[test]
+    fn recovery_dir_is_per_tab_and_removed_on_clean_close() {
+        let dir = temp_test_dir("recovery_tabs");
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen_in_opener = seen.clone();
+        let mut host = NexHostState::default();
+        host.set_data_dir(Some(dir.clone()));
+        host.register_opener(
+            ModuleKind::Word,
+            Box::new(move |_, p, recovery| {
+                seen_in_opener
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(recovery.map(Path::to_path_buf));
+                Ok(DummyMod::boxed(false, p.to_str()))
+            }),
+        );
+        let ctx = egui::Context::default();
+        let a = host.open_path(&ctx, Path::new("C:/a.docx")).unwrap();
+        let _b = host.open_path(&ctx, Path::new("C:/b.docx")).unwrap();
+        let dirs = seen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        assert_eq!(dirs.len(), 2);
+        let (dir_a, dir_b) = (dirs[0].clone().unwrap(), dirs[1].clone().unwrap());
+        assert_ne!(dir_a, dir_b);
+        assert!(dir_a.starts_with(dir.join("recovery").join("word")));
+        assert!(dir_a.is_dir() && dir_b.is_dir());
+
+        host.force_close_tab(a);
+        assert!(!dir_a.exists());
+        assert!(dir_b.is_dir());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

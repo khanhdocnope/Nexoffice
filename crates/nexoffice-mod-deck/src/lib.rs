@@ -18,6 +18,8 @@ pub struct DeckConfig {
     pub language: Option<String>,
     /// Thư mục lưu cấu hình DeckCraft (`config.toml`). `None` dùng thư mục mặc định của NexOffice khi bật lưu.
     pub data_dir: Option<PathBuf>,
+    /// Thư mục recovery riêng của tab này (host cấp). `None` giữ nguyên mặc định engine (tắt recovery).
+    pub recovery_dir: Option<PathBuf>,
     /// Bật/tắt đọc và ghi cấu hình ra đĩa (`None`: tự động, tắt trong test và khi đặt `NEXOFFICE_NO_PREFS`).
     pub load_prefs: Option<bool>,
 }
@@ -36,9 +38,16 @@ impl DeckConfig {
         self
     }
 
+    /// Ghi recovery của tab này vào `dir` (thay vì tắt recovery như mặc định engine).
+    pub fn with_recovery_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.recovery_dir = Some(dir.into());
+        self
+    }
+
     /// Chạy hoàn toàn trong bộ nhớ, không đọc/ghi cấu hình ra đĩa.
     pub fn without_persistence(mut self) -> Self {
         self.data_dir = None;
+        self.recovery_dir = None;
         self.load_prefs = Some(false);
         self
     }
@@ -105,7 +114,11 @@ fn build_embedded_app(
     .i18n(deckcraft_ui_egui::i18n::host_i18n())
     .build();
     let location = resolve_settings_location(config);
+    let persistence_on = matches!(location, Location::Dir(_));
     let mut app = SlideApp::new_embedded_in(ctx, host, location).map_err(|e| e.to_string())?;
+    if persistence_on && let Some(dir) = config.recovery_dir.clone() {
+        app.session.recovery_dir = Some(dir);
+    }
     if let Some(lang) = config.language.as_deref() {
         apply_language_pref(&mut app, lang);
     }

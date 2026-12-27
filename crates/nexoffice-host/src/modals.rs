@@ -3,6 +3,23 @@
 use crate::theme::Palette;
 use crate::{CloseAnswer, NexHostState, OcrInstallAction};
 
+/// Tiếng thông báo ngắn của Windows mỗi khi hộp "Lưu thay đổi?" hiện/re-hiện.
+#[cfg(all(target_os = "windows", not(test)))]
+pub(crate) fn play_close_prompt_sound() {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn MessageBeep(u_type: u32) -> i32;
+    }
+    // SAFETY: chỉ truyền mã âm thanh hệ thống, không có con trỏ.
+    #[allow(unsafe_code)]
+    unsafe {
+        let _ = MessageBeep(0x0000_0040); // MB_ICONASTERISK
+    }
+}
+
+#[cfg(not(all(target_os = "windows", not(test))))]
+pub(crate) fn play_close_prompt_sound() {}
+
 impl NexHostState {
     pub(crate) fn show_missing_file_modal(&mut self, ctx: &egui::Context) {
         let Some(path) = self.missing_file_modal.clone() else {
@@ -130,6 +147,7 @@ impl NexHostState {
 
     pub(crate) fn show_close_prompt(&mut self, ctx: &egui::Context) {
         let Some(id) = self.pending_close else {
+            self.close_prompt_sound_for = None;
             crate::motion::reset(ctx, "close_prompt_open");
             return;
         };
@@ -141,8 +159,12 @@ impl NexHostState {
             .map(|t| t.module.title().to_string())
         else {
             self.pending_close = None;
+            self.close_prompt_sound_for = None;
             return;
         };
+        if self.should_play_close_prompt_sound(id) {
+            play_close_prompt_sound();
+        }
         let mut answer: Option<CloseAnswer> = None;
         let is_en = self.effective_language() == "en";
         let pal = Palette::of(ctx.theme() == egui::Theme::Dark);
@@ -290,6 +312,7 @@ impl NexHostState {
             }
             Some(CloseAnswer::Cancel) => {
                 self.pending_close = None;
+                self.close_prompt_sound_for = None;
                 self.quit_pending = false;
             }
             None => {}

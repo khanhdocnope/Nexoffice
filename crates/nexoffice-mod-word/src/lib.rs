@@ -24,6 +24,9 @@ pub struct WordConfig {
     /// Optional app data directory for settings, recovery, Normal template, user fonts, templates,
     /// and custom dictionary. `None` uses NexOffice's default data directory when persistence is on.
     pub data_dir: Option<PathBuf>,
+    /// Per-tab recovery directory supplied by the host. `None` falls back to `<data_dir>/recovery`
+    /// (the shared directory used before per-tab recovery).
+    pub recovery_dir: Option<PathBuf>,
     /// Explicit override for whether disk persistence/recovery are enabled.
     pub load_prefs: Option<bool>,
 }
@@ -42,9 +45,16 @@ impl WordConfig {
         self
     }
 
+    /// Write this tab's recovery snapshots into `dir` instead of the shared `<data_dir>/recovery`.
+    pub fn with_recovery_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.recovery_dir = Some(dir.into());
+        self
+    }
+
     /// Run strictly in memory without reading or writing disk preferences or recovery files.
     pub fn without_persistence(mut self) -> Self {
         self.data_dir = None;
+        self.recovery_dir = None;
         self.load_prefs = Some(false);
         self
     }
@@ -275,9 +285,13 @@ impl WordModule {
         }
 
         if let Some(dir) = data_dir.as_deref() {
+            let recovery_root = config
+                .recovery_dir
+                .clone()
+                .unwrap_or_else(|| dir.join("recovery"));
             let recovery_ctx = ctx.clone();
             let _ = app.session.enable_recovery(
-                dir.join("recovery"),
+                recovery_root,
                 Arc::new(move || recovery_ctx.request_repaint()),
             );
         }

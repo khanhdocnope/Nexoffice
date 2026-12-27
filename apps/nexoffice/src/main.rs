@@ -9,18 +9,43 @@ mod single_instance;
 mod windows_assoc;
 
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use eframe::egui;
 use nexoffice_host::{
     ModuleKind, NexDocumentModule, NexHostState, OcrInstallAction, default_data_dir,
 };
-use nexoffice_mod_deck::DeckModule;
+use nexoffice_mod_deck::{DeckConfig, DeckModule};
+use nexoffice_mod_pdf::PdfConfig;
 use nexoffice_mod_pdf::PdfModule;
 use nexoffice_mod_pdf::ocr_models;
 use nexoffice_mod_sheet::{SheetModule, default_services};
-use nexoffice_mod_word::WordModule;
+use nexoffice_mod_word::{WordConfig, WordModule};
+
+/// Cấu hình Word cho một tab: gắn thư mục recovery riêng do host cấp (nếu có).
+fn word_config(recovery: Option<&Path>) -> WordConfig {
+    match recovery {
+        Some(dir) => WordConfig::default().with_recovery_dir(dir.to_path_buf()),
+        None => WordConfig::default(),
+    }
+}
+
+/// Cấu hình PDF cho một tab: gắn thư mục recovery riêng do host cấp (nếu có).
+fn pdf_config(recovery: Option<&Path>) -> PdfConfig {
+    match recovery {
+        Some(dir) => PdfConfig::default().with_recovery_dir(dir.to_path_buf()),
+        None => PdfConfig::default(),
+    }
+}
+
+/// Cấu hình Deck cho một tab: gắn thư mục recovery riêng do host cấp (nếu có).
+fn deck_config(recovery: Option<&Path>) -> DeckConfig {
+    match recovery {
+        Some(dir) => DeckConfig::default().with_recovery_dir(dir.to_path_buf()),
+        None => DeckConfig::default(),
+    }
+}
 
 pub struct NexOfficeApp {
     host: NexHostState,
@@ -39,51 +64,61 @@ impl NexOfficeApp {
 
         host.register_opener(
             ModuleKind::Sheet,
-            Box::new(|_ctx, path| {
+            Box::new(|_ctx, path, _recovery| {
                 SheetModule::open(path, default_services())
                     .map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
             }),
         );
         host.register_opener(
             ModuleKind::Word,
-            Box::new(|ctx, path| {
-                WordModule::open(ctx, path).map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
+            Box::new(|ctx, path, recovery| {
+                WordModule::open_with_config(ctx, path, word_config(recovery))
+                    .map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
             }),
         );
         host.register_opener(
             ModuleKind::Pdf,
-            Box::new(|ctx, path| {
-                PdfModule::open(ctx, path).map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
+            Box::new(|ctx, path, recovery| {
+                PdfModule::open_with_config(ctx, path, &pdf_config(recovery))
+                    .map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
             }),
         );
         host.register_opener(
             ModuleKind::Deck,
-            Box::new(|ctx, path| {
-                DeckModule::open(ctx, path).map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
+            Box::new(|ctx, path, recovery| {
+                DeckModule::open_with_config(ctx, path, &deck_config(recovery))
+                    .map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
             }),
         );
 
         host.register_blank_creator(
             ModuleKind::Sheet,
-            Box::new(|_ctx| {
+            Box::new(|_ctx, _recovery| {
                 Ok(Box::new(SheetModule::new_blank(default_services()))
                     as Box<dyn NexDocumentModule>)
             }),
         );
         host.register_blank_creator(
             ModuleKind::Word,
-            Box::new(|ctx| Ok(Box::new(WordModule::new_blank(ctx)) as Box<dyn NexDocumentModule>)),
+            Box::new(|ctx, recovery| {
+                Ok(Box::new(WordModule::new_blank_with_config(
+                    ctx,
+                    word_config(recovery),
+                )) as Box<dyn NexDocumentModule>)
+            }),
         );
         host.register_blank_creator(
             ModuleKind::Deck,
-            Box::new(|ctx| {
-                DeckModule::new_blank(ctx).map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
+            Box::new(|ctx, recovery| {
+                DeckModule::new_blank_with_config(ctx, &deck_config(recovery))
+                    .map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
             }),
         );
         host.register_blank_creator(
             ModuleKind::Pdf,
-            Box::new(|ctx| {
-                PdfModule::new_blank(ctx).map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
+            Box::new(|ctx, recovery| {
+                PdfModule::new_blank_with_config(ctx, &pdf_config(recovery))
+                    .map(|m| Box::new(m) as Box<dyn NexDocumentModule>)
             }),
         );
 

@@ -126,7 +126,7 @@ fn main() -> eframe::Result {
             ] {
                 host.register_blank_creator(
                     kind,
-                    Box::new(move |_| {
+                    Box::new(move |_, _| {
                         Ok(Box::new(Mock {
                             kind,
                             title: "Untitled",

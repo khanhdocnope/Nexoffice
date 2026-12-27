@@ -12,10 +12,10 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 ## This repository (NexOffice)
 
 - **Workspace root:** `nexoffice/` unifies `sheet` (GridCraft), `word` (WordCraft), `deck` (DeckCraft), and `pdf` (PdfCraft) into a single Windows process/window (`NexOffice.exe`).
-- **Upstream policy:** Upstream source lives under `upstream/<repo>` (pinned submodules/mirrors). Do NOT modify upstream code directly outside `patches/` (patch queue with `nex:` prefix and `patches/NNN-name.md`).
+- **Upstream policy:** Upstream source lives under `upstream/<repo>` as vendored in-tree copies (not submodules), at the versions pinned in `docs/PINS.md`. Do NOT modify upstream code directly outside `patches/` (patch queue with `nex:` prefix and `patches/NNN-name.md`).
 - **Hard rules:**
   - No `cargo update`; changing any `rev` requires a dedicated PR and updating `docs/PINS.md`.
   - No deleting, weakening, or `#[ignore]`-ing upstream tests.
   - No outbound network connections; no `craft-update`, `craft-font-store`, or ArtCraft branding.
   - No reading or copying GPL/LGPL/AGPL code (clean-room).
-  - Final task reports for the operator (Khanh) must be in Vietnamese following `docs/ROADMAP/03-giao-thuc-agent-va-kiem-duyet.md`.
+  - Final task reports for the operator (Khanh) must be in Vietnamese.

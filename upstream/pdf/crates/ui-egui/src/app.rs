@@ -197,25 +197,30 @@ impl PdfCraftApp {
 
     // nex: patch 003 — khởi tạo tab PdfCraft nhúng trong NexOffice (không cài runtime trùng, không dùng DesktopWindows).
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn new_embedded(ctx: &egui::Context, settings_dir: Option<PathBuf>) -> Self {
-        Self::new_embedded_with_dialogs(ctx, settings_dir, None)
+    pub fn new_embedded(ctx: &egui::Context, settings_dir: Option<PathBuf>, recovery_dir: Option<PathBuf>) -> Self {
+        Self::new_embedded_with_dialogs(ctx, settings_dir, None, recovery_dir)
     }
 
     // nex: patch 007 — như `new_embedded` nhưng hộp thoại Lưu trả lời theo kịch bản (`saved_paths`, lần lượt),
     // KHÔNG mở hộp thoại hệ điều hành. Dùng cho test/CI: hộp thoại thật làm tiến trình test không thoát (treo).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_embedded_scripted(ctx: &egui::Context, settings_dir: Option<PathBuf>, saved_paths: Vec<PathBuf>) -> Self {
-        Self::new_embedded_with_dialogs(ctx, settings_dir, Some(saved_paths))
+        Self::new_embedded_with_dialogs(ctx, settings_dir, Some(saved_paths), None)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn new_embedded_with_dialogs(ctx: &egui::Context, settings_dir: Option<PathBuf>, scripted_saves: Option<Vec<PathBuf>>) -> Self {
+    fn new_embedded_with_dialogs(
+        ctx: &egui::Context,
+        settings_dir: Option<PathBuf>,
+        scripted_saves: Option<Vec<PathBuf>>,
+        recovery_dir: Option<PathBuf>,
+    ) -> Self {
         static NEXT_EMBEDDED_SHELL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let wake = wake_of(ctx);
         let clipboard = Clipboard::new(craft::platform::clipboard::SystemClipboard::new());
         let watch = craft::platform::watch::FileWatch::new(wake.clone());
-        // nex: patch — disable per-tab upstream recovery folder so new tabs don't collide or pop Recover Unsaved Work
-        let recovery_dir = None;
+        // nex: patch 018 — recovery_dir là thư mục riêng của tab do host cấp qua adapter
+        // (patch 010 từng đặt None vì thư mục dùng chung khiến tab mới va chạm/pop dialog).
         let (intake, _) = FileIntake::new(wake.clone());
         let services = AppServices::new(wake.clone(), clipboard, recovery_dir, None, intake, watch);
         let (files, panels) = match scripted_saves {
