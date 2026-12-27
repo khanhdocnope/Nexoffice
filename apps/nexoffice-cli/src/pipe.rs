@@ -27,6 +27,7 @@ pub fn encode_open_message(paths: &[PathBuf]) -> String {
 #[cfg(windows)]
 pub fn default_pipe_name() -> String {
     #[link(name = "kernel32")]
+    #[allow(unsafe_code)] // FFI kernel32 có chủ đích, như điểm gọi ở dưới.
     unsafe extern "system" {
         fn GetCurrentProcessId() -> u32;
         fn ProcessIdToSessionId(dwProcessId: u32, pSessionId: *mut u32) -> i32;

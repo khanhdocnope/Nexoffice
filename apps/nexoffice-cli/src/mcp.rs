@@ -22,7 +22,6 @@ use crate::pipe;
 const PARSE_ERROR: i64 = -32700;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
-const INTERNAL_ERROR: i64 = -32603;
 const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 
 /// Tham số chạy lệnh `nexoffice-cli mcp`.

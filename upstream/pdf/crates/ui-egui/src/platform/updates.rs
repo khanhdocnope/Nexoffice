@@ -13,6 +13,7 @@ use craft::update::updater::{Action, Status};
 use crate::PdfCraftApp;
 
 /// Where every PdfCraft release is listed.
+#[cfg(any(target_arch = "wasm32", feature = "upstream-net"))] // nex: patch 017
 pub const RELEASES_PAGE: &str = "https://github.com/storytold/pdfcraft/releases";
 
 impl PdfCraftApp {
@@ -70,9 +71,8 @@ impl PdfCraftApp {
         }
     }
 
-    /// Without an updater the web/offline build has nothing to run.
-    #[cfg(any(target_arch = "wasm32", not(feature = "upstream-net")))] // nex: patch 002
-    pub(crate) fn update_logic(&mut self, _ctx: &egui::Context) {}
+    // nex: patch 017 — bản stub update_logic của web/offline đã gỡ: điểm gọi duy nhất
+    // (app.rs embedded_logic) vốn đã bị patch 002 gate theo upstream-net như bản thật.
 
     /// Whether tab `index` saves in place without a question: it has a path that is no mail
     /// temporary copy and none read back from a recovery sidecar.

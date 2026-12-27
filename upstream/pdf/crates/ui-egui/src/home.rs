@@ -14,7 +14,9 @@ use craft::ui::buttons::IconButton;
 use craft::ui::contract::Gap;
 #[cfg(feature = "upstream-net")] // nex: patch 002
 use craft::ui::contract::RowAlign;
-use craft::ui::contract::{ActivateOn, CollectionEvent, Pad, Props as _, Show as _, ShowCollection as _, ShowContainer as _, clicked};
+use craft::ui::contract::{ActivateOn, CollectionEvent, Pad, Props as _, Show as _, ShowCollection as _, ShowContainer as _};
+#[cfg(feature = "upstream-net")] // nex: patch 017
+use craft::ui::contract::clicked;
 #[cfg(feature = "upstream-net")] // nex: patch 002
 use craft::ui::display::PictureSize;
 use craft::ui::display::Text;

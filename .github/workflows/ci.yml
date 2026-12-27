@@ -15,7 +15,7 @@ jobs:
     name: Hang rao chong troi phu thuoc (T2.6)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check Cargo.lock git rev drift
         run: python3 scripts/check_deps_drift.py Cargo.lock
 
@@ -23,7 +23,7 @@ jobs:
     name: License, source & advisory check (cargo-deny)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: License, source & advisory check
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
@@ -33,7 +33,7 @@ jobs:
     name: Windows MSVC Check & Fmt
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.95"
@@ -77,7 +77,7 @@ jobs:
       CARGO_PROFILE_DEV_OPT_LEVEL: 0
       CARGO_PROFILE_TEST_OPT_LEVEL: 0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.95"
@@ -97,7 +97,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.95"
@@ -129,7 +129,7 @@ jobs:
           & $makensis "/DVERSION=$ver" "/DSTAGE_DIR=$stage" "/DOUT_FILE=$out" "packaging/windows/nexoffice.nsi"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Item $out | Select-Object Name, Length
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: nexoffice-windows-x64
           path: |
@@ -155,10 +155,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 30
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: nexoffice-windows-x64
           path: dist

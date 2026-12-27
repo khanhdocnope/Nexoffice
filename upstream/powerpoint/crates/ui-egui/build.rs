@@ -141,8 +141,11 @@ fn locales(dir: &std::path::Path) -> Result<Vec<Locale>, String> {
 fn read<T>(path: &std::path::Path, fallback: &str, parse: impl Fn(&str) -> Result<T, String>) -> Option<T> {
     println!("cargo::rerun-if-changed={}", path.display());
     let r = std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| parse(&t));
+    // nex: patch 017 — contributors/ bị xoá chủ đích ở patch 006 nên thiếu tệp là trạng thái thường.
     if let Err(e) = &r {
-        println!("cargo::warning={}: {e}; {fallback}", path.display());
+        if path.exists() {
+            println!("cargo::warning={}: {e}; {fallback}", path.display());
+        }
     }
     r.ok()
 }

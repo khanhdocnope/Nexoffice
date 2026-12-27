@@ -188,7 +188,6 @@ struct SidebarPalette {
     active_bg: Color32,
     active_bar: Color32,
     knob_fill: Color32,
-    knob_fill_hover: Color32,
     knob_fill_active: Color32,
 }
 
@@ -218,7 +217,6 @@ impl SidebarPalette {
                 active_bg: Color32::from_rgb(0x12, 0x3B, 0x36),
                 active_bar: Color32::from_rgb(0x34, 0xD3, 0x99),
                 knob_fill: Color32::from_rgb(0x1E, 0x22, 0x2A),
-                knob_fill_hover: Color32::from_rgb(0x25, 0x2B, 0x35),
                 knob_fill_active: Color32::from_rgb(0x12, 0x3B, 0x36),
             }
         } else {
@@ -245,7 +243,6 @@ impl SidebarPalette {
                 active_bg: Color32::from_rgb(0xD1, 0xFA, 0xE5),
                 active_bar: Color32::from_rgb(0x05, 0x96, 0x69),
                 knob_fill: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-                knob_fill_hover: Color32::from_rgb(0xF1, 0xF5, 0xF9),
                 knob_fill_active: Color32::from_rgb(0xD1, 0xFA, 0xE5),
             }
         }
@@ -258,14 +255,6 @@ fn ui_scale_of(ctx: &egui::Context) -> f32 {
         .get(&egui::TextStyle::Body)
         .map_or(1.0, |f| f.size / 13.0)
         .clamp(0.5, 2.0)
-}
-
-/// Xấp xỉ `cubic-bezier(0.34, 1.56, 0.64, 1)` — nảy nhẹ quá đích rồi trở về.
-fn ease_out_back(t: f32) -> f32 {
-    const C1: f32 = 1.70158;
-    const C3: f32 = C1 + 1.0;
-    let x = t - 1.0;
-    1.0 + C3 * x * x * x + C1 * x * x
 }
 
 pub(crate) fn show_settings_modal(
@@ -1441,9 +1430,7 @@ fn nav_row(
             text_color,
         );
         let painter = ui.painter();
-        paint_nav_svg_icon(
-            painter, &ctx, anim_id, icon_rect, tab, icon_color, sp, hovered, act_t,
-        );
+        paint_nav_svg_icon(painter, icon_rect, tab, icon_color, sp, act_t);
         painter.galley(
             pos2(
                 btn_rect.left() + (12.0 + 18.0 + 12.0) * scale,
@@ -1535,17 +1522,14 @@ fn palette_outline_points() -> Vec<(f32, f32)> {
     pts
 }
 
-/// Vẽ 6 icon Lucide 18px của sidebar kèm micro-animation đúng như CSS.
-#[allow(clippy::too_many_arguments)]
+/// Vẽ 6 icon Lucide 18px của sidebar, tĩnh: hover/active chỉ đổi màu ở `nav_row`,
+/// không biến hình icon để tránh rối mắt khi lướt chuột nhanh qua các mục.
 fn paint_nav_svg_icon(
     painter: &egui::Painter,
-    ctx: &egui::Context,
-    anim_id: Id,
     rect: Rect,
     tab: SettingsTab,
     color: Color32,
     sp: &SidebarPalette,
-    hovered: bool,
     active_t: f32,
 ) {
     let w = rect.width();
@@ -1555,111 +1539,56 @@ fn paint_nav_svg_icon(
     let px = |v: f32| v / 24.0 * w;
     match tab {
         SettingsTab::General => {
-            // Nút gạt trượt ngang khi hover.
-            let t = ctx.animate_bool_with_time_and_easing(
-                anim_id.with("icon_general"),
-                hovered,
-                0.35,
-                ease_out_back,
-            );
             for y in [7.0_f32, 12.0, 17.0] {
                 painter.line_segment([to_pt(4.0, y), to_pt(20.0, y)], stroke);
             }
-            let knob_fill = sp
-                .knob_fill
-                .lerp_to_gamma(sp.knob_fill_hover, t.clamp(0.0, 1.0))
-                .lerp_to_gamma(sp.knob_fill_active, active_t);
-            for (x, y, dx) in [
-                (9.0_f32, 7.0_f32, 5.0_f32),
-                (15.0, 12.0, -6.0),
-                (10.0, 17.0, 4.0),
-            ] {
-                let c = to_pt(x + dx * t, y);
+            let knob_fill = sp.knob_fill.lerp_to_gamma(sp.knob_fill_active, active_t);
+            for (x, y) in [(9.0_f32, 7.0_f32), (15.0, 12.0), (10.0, 17.0)] {
+                let c = to_pt(x, y);
                 let r = px(2.2);
                 painter.circle_filled(c, r, knob_fill);
                 painter.circle_stroke(c, r, stroke);
             }
         }
         SettingsTab::Appearance => {
-            // Bảng màu nghiêng nhẹ.
-            let t = ctx.animate_bool_with_time_and_easing(
-                anim_id.with("icon_theme"),
-                hovered,
-                0.35,
-                ease_out_back,
-            );
-            let ang = (-18.0_f32).to_radians() * t;
-            let sc = 1.0 + 0.08 * t;
-            let tr = |x: f32, y: f32| {
-                let dx = (x - 12.0) * sc;
-                let dy = (y - 12.0) * sc;
-                let rx = dx * ang.cos() - dy * ang.sin();
-                let ry = dx * ang.sin() + dy * ang.cos();
-                to_pt(12.0 + rx, 12.0 + ry)
-            };
             let line: Vec<egui::Pos2> = palette_outline_points()
                 .into_iter()
-                .map(|(x, y)| tr(x, y))
+                .map(|(x, y)| to_pt(x, y))
                 .collect();
             painter.add(egui::Shape::closed_line(line, stroke));
             for (dx, dy) in [(13.5_f32, 6.5_f32), (17.5, 10.5), (8.5, 7.5), (6.5, 12.5)] {
-                painter.circle_filled(tr(dx, dy), px(sc), color);
+                painter.circle_filled(to_pt(dx, dy), px(1.0), color);
             }
         }
         SettingsTab::Home => {
-            // Cả ngôi nhà nhún nhẹ + khung cửa bật lên.
-            let t = ctx.animate_bool_with_time_and_easing(
-                anim_id.with("icon_home"),
-                hovered,
-                0.3,
-                ease_out_back,
-            );
-            let sc = 1.0 + 0.08 * t;
-            let home_pt = |x: f32, y: f32| to_pt(12.0 + (x - 12.0) * sc, 22.0 + (y - 22.0) * sc);
             let house = vec![
-                home_pt(3.0, 9.0),
-                home_pt(12.0, 2.0),
-                home_pt(21.0, 9.0),
-                home_pt(21.0, 20.0),
-                home_pt(20.2, 21.5),
-                home_pt(19.0, 22.0),
-                home_pt(5.0, 22.0),
-                home_pt(3.8, 21.5),
-                home_pt(3.0, 20.0),
-                home_pt(3.0, 9.0),
+                to_pt(3.0, 9.0),
+                to_pt(12.0, 2.0),
+                to_pt(21.0, 9.0),
+                to_pt(21.0, 20.0),
+                to_pt(20.2, 21.5),
+                to_pt(19.0, 22.0),
+                to_pt(5.0, 22.0),
+                to_pt(3.8, 21.5),
+                to_pt(3.0, 20.0),
+                to_pt(3.0, 9.0),
             ];
             painter.add(egui::Shape::closed_line(house, stroke));
-            let door_sc = 1.0 + 0.15 * t;
-            let door_pt =
-                |x: f32, y: f32| to_pt(12.0 + (x - 12.0) * sc, 22.0 + (y - 22.0) * sc * door_sc);
             painter.add(egui::Shape::line(
                 vec![
-                    door_pt(9.0, 22.0),
-                    door_pt(9.0, 12.0),
-                    door_pt(15.0, 12.0),
-                    door_pt(15.0, 22.0),
+                    to_pt(9.0, 22.0),
+                    to_pt(9.0, 12.0),
+                    to_pt(15.0, 12.0),
+                    to_pt(15.0, 22.0),
                 ],
                 stroke,
             ));
         }
         SettingsTab::Windows => {
-            // 4 ô tách nhẹ ra.
-            let t = ctx.animate_bool_with_time_and_easing(
-                anim_id.with("icon_apps"),
-                hovered,
-                0.25,
-                egui::emath::easing::cubic_out,
-            );
-            let d = 1.0 * t;
-            for (x, y, dx, dy) in [
-                (4.0_f32, 4.0_f32, -d, -d),
-                (14.0, 4.0, d, -d),
-                (4.0, 14.0, -d, d),
-                (14.0, 14.0, d, d),
-            ] {
+            for (x, y) in [(4.0_f32, 4.0_f32), (14.0, 4.0), (4.0, 14.0), (14.0, 14.0)] {
                 let r = CornerRadius::same((px(1.5)).round().clamp(1.0, 255.0) as u8);
                 painter.rect_stroke(
-                    Rect::from_min_max(to_pt(x + dx, y + dy), to_pt(x + 6.0 + dx, y + 6.0 + dy)),
+                    Rect::from_min_max(to_pt(x, y), to_pt(x + 6.0, y + 6.0)),
                     r,
                     stroke,
                     egui::StrokeKind::Middle,
@@ -1667,23 +1596,6 @@ fn paint_nav_svg_icon(
             }
         }
         SettingsTab::Tools => {
-            // Tia quét chạy lên rồi xuống (keyframes ocrScan 0.8s).
-            let raw = ctx.animate_bool_with_time_and_easing(
-                anim_id.with("icon_ocr"),
-                hovered,
-                0.8,
-                egui::emath::easing::linear,
-            );
-            let t = if hovered { raw } else { 0.0 };
-            let dy = if t <= 0.35 {
-                -3.5 * (t / 0.35)
-            } else if t <= 0.7 {
-                -3.5 + 7.0 * ((t - 0.35) / 0.35)
-            } else if t < 1.0 {
-                3.5 * (1.0 - (t - 0.7) / 0.3)
-            } else {
-                0.0
-            };
             let r = CornerRadius::same((px(3.0)).round().clamp(1.0, 255.0) as u8);
             painter.rect_stroke(
                 Rect::from_min_max(to_pt(4.0, 4.0), to_pt(20.0, 20.0)),
@@ -1691,21 +1603,12 @@ fn paint_nav_svg_icon(
                 stroke,
                 egui::StrokeKind::Middle,
             );
-            painter.line_segment([to_pt(8.0, 12.0 + dy), to_pt(16.0, 12.0 + dy)], stroke);
+            painter.line_segment([to_pt(8.0, 12.0), to_pt(16.0, 12.0)], stroke);
         }
         SettingsTab::About => {
-            // Chữ i nảy nhẹ.
-            let t = ctx.animate_bool_with_time_and_easing(
-                anim_id.with("icon_about"),
-                hovered,
-                0.3,
-                ease_out_back,
-            );
-            let sc = 1.0 + 0.18 * t;
-            let tr = |x: f32, y: f32| to_pt(12.0 + (x - 12.0) * sc, 12.0 + (y - 12.0) * sc);
             painter.circle_stroke(to_pt(12.0, 12.0), px(9.0), stroke);
-            painter.line_segment([tr(12.0, 11.0), tr(12.0, 16.0)], stroke);
-            painter.circle_filled(tr(12.0, 8.0), px(0.8) * sc, color);
+            painter.line_segment([to_pt(12.0, 11.0), to_pt(12.0, 16.0)], stroke);
+            painter.circle_filled(to_pt(12.0, 8.0), px(0.8), color);
         }
     }
 }
