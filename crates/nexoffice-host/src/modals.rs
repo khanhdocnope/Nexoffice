@@ -7,6 +7,7 @@ use crate::{CloseAnswer, NexHostState, OcrInstallAction};
 #[cfg(all(target_os = "windows", not(test)))]
 pub(crate) fn play_close_prompt_sound() {
     #[link(name = "user32")]
+    #[allow(unsafe_code)]
     unsafe extern "system" {
         fn MessageBeep(u_type: u32) -> i32;
     }

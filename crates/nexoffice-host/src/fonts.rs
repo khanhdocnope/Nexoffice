@@ -142,7 +142,7 @@ pub fn ensure_ui_fonts(ctx: &egui::Context, choice: HostUiFont, scale: HostUiSca
         (defs.font_data.len(), defs.families.len(), has_inter)
     });
     let prev = ctx.data(|d| d.get_temp::<AppliedFontState>(state_id));
-    let needs_font_update = current.2 == false
+    let needs_font_update = !current.2
         || prev.as_ref().is_none_or(|p| {
             p.choice != choice
                 || p.scale != scale

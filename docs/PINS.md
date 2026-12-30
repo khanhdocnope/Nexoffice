@@ -17,6 +17,10 @@
 | `cpal` (`0.18.2`) | `storytold/cpal` | `ec472292dccc9969d9dfe407adc605b5e61f1e04` | DeckCraft `0.20.0` |
 | `craft-ai-integrations` | `storytold/craft-ai-integrations` | `d94a3593adcf` *(sẽ gỡ ở P3)* | Dùng chung cả 4 app |
 
+> Nguồn gốc từng app trong cây + patch áp lại được (`patches/<app>-nex.patch`, `<app>-strip.txt`)
+> và quy trình nâng cấp: xem `docs/P10-UPGRADE-RUNBOOK.md`. Snapshot baseline của record là
+> commit `a331828` (tên thư mục cũ `gridcraft/wordcraft/deckcraft/pdfcraft`, đổi tên ở `dce610e`).
+
 ## 2. Rev gốc trước khi thống nhất (để đối chiếu)
 
 | App | Version | `craft-libs` (cũ) | `egui` (cũ) | `winit` (cũ) | `winprint` (cũ) |

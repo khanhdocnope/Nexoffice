@@ -167,7 +167,7 @@ pub(crate) fn home_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
             egui::emath::easing::cubic_out,
         );
         let press_scale = 1.0 - 0.04 * press_t;
-        let lift = -1.0 * scale * hov_t * act_t * (1.0 - press_t);
+        let lift = -(scale * hov_t * act_t * (1.0 - press_t));
         let center = pos2(rect.center().x, rect.center().y + lift);
         let btn_rect = Rect::from_center_size(center, rect.size() * press_scale);
         let radius_px = 9.0 * scale;
