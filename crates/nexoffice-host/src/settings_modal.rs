@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use egui::{
-    Align2, Area, Color32, CornerRadius, FontId, Id, Order, Rect, Response, Sense, Stroke, pos2,
+    Align2, Area, Color32, CornerRadius, FontId, Id, Order, Rect, Sense, Stroke, pos2,
     vec2,
 };
 
@@ -13,6 +13,11 @@ use crate::persistence::{
     HomeStart, HomeViewPref, HostLanguage, HostSettings, HostTheme, HostUiFont, HostUiScale,
     ModuleThemePref,
 };
+use crate::components::{
+    action_button, card_divider, primary_button, segmented_choice, setting_card, setting_row,
+    theme_option_card, toggle_switch,
+};
+use crate::theme::{Palette, ui_scale_of};
 use crate::{OcrInstallAction, fonts};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -115,53 +120,6 @@ pub(crate) struct SettingsActions {
     pub refresh_shell_status: bool,
 }
 
-struct ModalPalette {
-    dark: bool,
-    backdrop: Color32,
-    surface: Color32,
-    card: Color32,
-    card_hover: Color32,
-    border: Color32,
-    text_strong: Color32,
-    text: Color32,
-    text_muted: Color32,
-    accent: Color32,
-    accent_soft: Color32,
-    accent_text: Color32,
-    danger_text: Color32,
-    danger_border: Color32,
-    seg_bg: Color32,
-    seg_active_bg: Color32,
-    seg_active_text: Color32,
-    shadow: Color32,
-}
-
-impl ModalPalette {
-    fn of(dark: bool) -> Self {
-        let p = crate::theme::Palette::of(dark);
-        Self {
-            dark: p.dark,
-            backdrop: p.backdrop,
-            surface: p.canvas_bg,
-            card: p.card_bg,
-            card_hover: p.card_hover,
-            border: p.border,
-            text_strong: p.text_strong,
-            text: p.text,
-            text_muted: p.text_muted,
-            accent: p.teal,
-            accent_soft: p.teal_soft,
-            accent_text: p.teal_text,
-            danger_text: p.danger_text,
-            danger_border: p.danger_border,
-            seg_bg: p.seg_bg,
-            seg_active_bg: p.seg_active_bg,
-            seg_active_text: p.seg_active_text,
-            shadow: p.shadow,
-        }
-    }
-}
-
 /// Bảng màu + tỉ lệ riêng cho sidebar Cài đặt, khớp đúng token của `.settings-sidebar`
 /// (Sáng) và bản Tối tương ứng; mọi kích thước nhân theo `scale` (HostUiScale).
 #[derive(Clone, Copy)]
@@ -249,14 +207,6 @@ impl SidebarPalette {
     }
 }
 
-fn ui_scale_of(ctx: &egui::Context) -> f32 {
-    ctx.global_style()
-        .text_styles
-        .get(&egui::TextStyle::Body)
-        .map_or(1.0, |f| f.size / 13.0)
-        .clamp(0.5, 2.0)
-}
-
 pub(crate) fn show_settings_modal(
     ctx: &egui::Context,
     state: &mut SettingsModalState,
@@ -274,7 +224,7 @@ pub(crate) fn show_settings_modal(
 
     let is_en = info.is_en;
     let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
-    let pal = ModalPalette::of(ctx.global_style().visuals.dark_mode);
+    let pal = Palette::of(ctx.global_style().visuals.dark_mode);
     let ui_scale = ui_scale_of(ctx);
     let sp = SidebarPalette::of(pal.dark, ui_scale);
     let screen = ctx.content_rect();
@@ -324,7 +274,7 @@ pub(crate) fn show_settings_modal(
                 }
                 .as_shape(rect, CornerRadius::same(14)),
             );
-            painter.rect_filled(rect, CornerRadius::same(14), pal.surface);
+            painter.rect_filled(rect, CornerRadius::same(14), pal.canvas_bg);
 
             let sidebar_rect = Rect::from_min_size(rect.min, vec2(sidebar_w, rect.height()));
             painter.rect_filled(
@@ -600,7 +550,7 @@ pub(crate) fn show_settings_modal(
 
 fn render_general_tab(
     ui: &mut egui::Ui,
-    pal: &ModalPalette,
+    pal: &Palette,
     settings: &mut HostSettings,
     changed: &mut bool,
     info: &SettingsContext<'_>,
@@ -648,7 +598,7 @@ fn render_general_tab(
             ),
             |ui| {
                 let ui_scale = settings.ui_scale.factor();
-                if toggle_switch(ui, ui_scale, &mut settings.restore_session).clicked() {
+                if toggle_switch(ui, pal, ui_scale, &mut settings.restore_session).clicked() {
                     *changed = true;
                 }
             },
@@ -682,7 +632,7 @@ fn render_general_tab(
 
 fn render_appearance_tab(
     ui: &mut egui::Ui,
-    pal: &ModalPalette,
+    pal: &Palette,
     settings: &mut HostSettings,
     changed: &mut bool,
     is_en: bool,
@@ -792,7 +742,7 @@ fn render_appearance_tab(
         ui.add_space(8.0);
         // Khung xem trước tiếng Việt trực tiếp
         let preview_frame = egui::Frame::NONE
-            .fill(pal.surface)
+            .fill(pal.canvas_bg)
             .stroke(Stroke::new(1.0, pal.border))
             .corner_radius(CornerRadius::same(8))
             .inner_margin(egui::Margin::symmetric(12, 9));
@@ -862,7 +812,7 @@ fn render_appearance_tab(
 
 fn render_home_tab(
     ui: &mut egui::Ui,
-    pal: &ModalPalette,
+    pal: &Palette,
     settings: &mut HostSettings,
     changed: &mut bool,
     info: &SettingsContext<'_>,
@@ -930,7 +880,7 @@ fn render_home_tab(
             ),
             |ui| {
                 let ui_scale = settings.ui_scale.factor();
-                if toggle_switch(ui, ui_scale, &mut settings.show_file_path).clicked() {
+                if toggle_switch(ui, pal, ui_scale, &mut settings.show_file_path).clicked() {
                     *changed = true;
                 }
             },
@@ -997,7 +947,7 @@ fn render_home_tab(
 
 fn render_windows_tab(
     ui: &mut egui::Ui,
-    pal: &ModalPalette,
+    pal: &Palette,
     state: &SettingsModalState,
     info: &SettingsContext<'_>,
     actions: &mut SettingsActions,
@@ -1078,7 +1028,7 @@ fn render_windows_tab(
 
 fn render_tools_tab(
     ui: &mut egui::Ui,
-    pal: &ModalPalette,
+    pal: &Palette,
     info: &SettingsContext<'_>,
     ocr_status: Option<&Result<String, String>>,
     actions: &mut SettingsActions,
@@ -1195,7 +1145,7 @@ fn render_tools_tab(
     });
 }
 
-fn render_about_tab(ui: &mut egui::Ui, pal: &ModalPalette, is_en: bool) {
+fn render_about_tab(ui: &mut egui::Ui, pal: &Palette, is_en: bool) {
     let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
 
     setting_card(ui, pal, |ui| {
@@ -1257,7 +1207,7 @@ fn render_about_tab(ui: &mut egui::Ui, pal: &ModalPalette, is_en: bool) {
                 ui.label(egui::RichText::new(txt(vi, en)).size(12.5).color(pal.text));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     egui::Frame::NONE
-                        .fill(pal.surface)
+                        .fill(pal.canvas_bg)
                         .stroke(Stroke::new(1.0, pal.border))
                         .corner_radius(CornerRadius::same(5))
                         .inner_margin(egui::Margin::symmetric(8, 2))
@@ -1615,7 +1565,7 @@ fn paint_nav_svg_icon(
 
 fn close_circle_button(
     ui: &mut egui::Ui,
-    pal: &ModalPalette,
+    pal: &Palette,
     center: egui::Pos2,
     tooltip: &str,
 ) -> bool {
@@ -1629,7 +1579,7 @@ fn close_circle_button(
         let fill = if resp.hovered() {
             pal.card_hover
         } else {
-            pal.card
+            pal.card_bg
         };
         ui.painter().circle(
             center,
@@ -1638,7 +1588,7 @@ fn close_circle_button(
             Stroke::new(
                 1.0,
                 if resp.hovered() {
-                    pal.accent
+                    pal.teal
                 } else {
                     pal.border
                 },
@@ -1652,408 +1602,4 @@ fn close_circle_button(
             .line_segment([center + vec2(d, -d), center + vec2(-d, d)], s);
     }
     resp.on_hover_text(tooltip).clicked()
-}
-
-fn setting_card(ui: &mut egui::Ui, pal: &ModalPalette, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::NONE
-        .fill(pal.card)
-        .stroke(Stroke::new(1.0, pal.border))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(egui::Margin::symmetric(16, 12))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            add(ui);
-        });
-}
-
-fn card_divider(ui: &mut egui::Ui, pal: &ModalPalette) {
-    ui.add_space(10.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().line_segment(
-        [rect.left_center(), rect.right_center()],
-        Stroke::new(1.0, pal.border),
-    );
-    ui.add_space(10.0);
-}
-
-fn setting_row(
-    ui: &mut egui::Ui,
-    pal: &ModalPalette,
-    title: &str,
-    desc: &str,
-    control: impl FnOnce(&mut egui::Ui),
-) {
-    ui.horizontal(|ui| {
-        let max_text_w = (ui.available_width() - 250.0).max(160.0);
-        ui.vertical(|ui| {
-            ui.set_max_width(max_text_w);
-            ui.label(
-                egui::RichText::new(title)
-                    .size(13.5)
-                    .strong()
-                    .color(pal.text_strong),
-            );
-            ui.label(egui::RichText::new(desc).size(11.8).color(pal.text_muted));
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control);
-    });
-}
-
-fn segmented_choice<T: Copy + PartialEq>(
-    ui: &mut egui::Ui,
-    pal: &ModalPalette,
-    current: T,
-    options: &[(T, &str)],
-) -> Option<T> {
-    let mut picked = None;
-    let font = FontId::proportional(12.0);
-    let measured: Vec<(T, egui::text::LayoutJob, f32)> = options
-        .iter()
-        .map(|&(val, label)| {
-            let active = current == val;
-            let fg = if active {
-                pal.seg_active_text
-            } else {
-                pal.text
-            };
-            let galley = ui
-                .painter()
-                .layout_no_wrap(label.to_owned(), font.clone(), fg);
-            let w = (galley.size().x + 18.0).max(46.0);
-            let job = egui::text::LayoutJob::simple_singleline(label.to_owned(), font.clone(), fg);
-            (val, job, w)
-        })
-        .collect();
-    let total_w: f32 = measured.iter().map(|(_, _, w)| *w).sum::<f32>()
-        + (measured.len().saturating_sub(1) as f32) * 2.0
-        + 6.0;
-    let (outer, _) = ui.allocate_exact_size(vec2(total_w, 31.0), Sense::hover());
-    if ui.is_rect_visible(outer) {
-        ui.painter()
-            .rect_filled(outer, CornerRadius::same(8), pal.seg_bg);
-    }
-    let mut x = outer.left() + 3.0;
-    for (val, job, w) in measured {
-        let active = current == val;
-        let rect = Rect::from_min_size(pos2(x, outer.top() + 3.0), vec2(w, 25.0));
-        let resp = ui.interact(
-            rect,
-            ui.make_persistent_id(("nex_seg", options.len(), (x * 10.0) as i32)),
-            Sense::click(),
-        );
-        if ui.is_rect_visible(rect) {
-            if active {
-                ui.painter()
-                    .rect_filled(rect, CornerRadius::same(6), pal.seg_active_bg);
-            } else if resp.hovered() {
-                ui.painter().rect_filled(
-                    rect,
-                    CornerRadius::same(6),
-                    Color32::from_black_alpha(12),
-                );
-            }
-            let fg = if active {
-                pal.seg_active_text
-            } else {
-                pal.text
-            };
-            let galley = ui.painter().layout_job(job);
-            ui.painter().galley(
-                pos2(
-                    rect.center().x - galley.size().x / 2.0,
-                    rect.center().y - galley.size().y / 2.0,
-                ),
-                galley,
-                fg,
-            );
-        }
-        if resp.clicked() && !active {
-            picked = Some(val);
-        }
-        x += w + 2.0;
-    }
-    picked
-}
-
-// From Uiverse.io by arghyaBiswasDev - https://uiverse.io/arghyaBiswasDev/shaggy-ape-11
-// MIT License, Copyright (c) arghyaBiswasDev (Arghya Biswas)
-fn toggle_switch(ui: &mut egui::Ui, ui_scale: f32, on: &mut bool) -> Response {
-    // Thu nhỏ từ font-size 17px của Uiverse cho khớp chữ 13px của host,
-    // và nhân theo tỉ lệ giao diện (Nhỏ/Chuẩn/Lớn).
-    let em = 12.0_f32 * ui_scale;
-    let (rect, resp) = ui.allocate_exact_size(vec2(3.5 * em, 2.0 * em), Sense::click());
-    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    if resp.clicked() {
-        *on = !*on;
-    }
-    if !ui.is_rect_visible(rect) {
-        return resp;
-    }
-
-    // transition: .4s (tắt khi giao diện tắt chuyển động).
-    let secs = if ui.ctx().global_style().animation_time > 0.0 {
-        0.4
-    } else {
-        0.0
-    };
-    let t = ui.ctx().animate_bool_with_time_and_easing(
-        resp.id.with("switch"),
-        *on,
-        secs,
-        egui::emath::easing::cubic_out,
-    );
-
-    let mix = |a: Color32, b: Color32| -> Color32 {
-        let ch = |x: u8, y: u8| {
-            (f32::from(x) + (f32::from(y) - f32::from(x)) * t)
-                .round()
-                .clamp(0.0, 255.0) as u8
-        };
-        Color32::from_rgb(ch(a.r(), b.r()), ch(a.g(), b.g()), ch(a.b(), b.b()))
-    };
-
-    let blue = Color32::from_rgb(0x00, 0x7B, 0xFF);
-    let gray = Color32::from_rgb(0xAD, 0xB5, 0xBD);
-    let track_fill = mix(Color32::WHITE, blue);
-    let track_border = mix(gray, blue);
-    let knob_fill = mix(gray, Color32::WHITE);
-
-    if resp.has_focus() {
-        ui.painter().rect_stroke(
-            rect.expand(1.0),
-            CornerRadius::same(31),
-            Stroke::new(1.0, blue),
-            egui::StrokeKind::Middle,
-        );
-    }
-    ui.painter().rect(
-        rect,
-        CornerRadius::same(30),
-        track_fill,
-        Stroke::new(1.0, track_border),
-        egui::StrokeKind::Inside,
-    );
-    let knob_size = 1.4 * em;
-    let knob_x = rect.left() + 1.0 + 0.27 * em + t * 1.4 * em;
-    let knob_bottom = rect.bottom() - 1.0 - 0.25 * em;
-    let knob_rect = Rect::from_min_size(
-        pos2(knob_x, knob_bottom - knob_size),
-        vec2(knob_size, knob_size),
-    );
-    ui.painter()
-        .rect_filled(knob_rect, CornerRadius::same(20), knob_fill);
-    resp
-}
-
-fn action_button(
-    ui: &mut egui::Ui,
-    pal: &ModalPalette,
-    label: &str,
-    enabled: bool,
-    danger: bool,
-) -> bool {
-    let fg = if !enabled {
-        pal.text_muted
-    } else if danger {
-        pal.danger_text
-    } else {
-        pal.text_strong
-    };
-    let border = if danger && enabled {
-        pal.danger_border
-    } else {
-        pal.border
-    };
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), FontId::proportional(12.2), fg);
-    let w = (galley.size().x + 22.0).max(66.0);
-    let (rect, resp) = ui.allocate_exact_size(
-        vec2(w, 29.0),
-        if enabled {
-            Sense::click()
-        } else {
-            Sense::hover()
-        },
-    );
-    if ui.is_rect_visible(rect) {
-        let fill = if enabled && resp.hovered() {
-            pal.card_hover
-        } else {
-            pal.surface
-        };
-        ui.painter().rect(
-            rect,
-            CornerRadius::same(7),
-            fill,
-            Stroke::new(1.0, border),
-            egui::StrokeKind::Inside,
-        );
-        ui.painter().galley(
-            pos2(
-                rect.center().x - galley.size().x / 2.0,
-                rect.center().y - galley.size().y / 2.0,
-            ),
-            galley,
-            fg,
-        );
-    }
-    enabled && resp.clicked()
-}
-
-fn primary_button(ui: &mut egui::Ui, pal: &ModalPalette, label: &str) -> bool {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), FontId::proportional(12.2), Color32::WHITE);
-    let w = (galley.size().x + 24.0).max(86.0);
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 29.0), Sense::click());
-    if ui.is_rect_visible(rect) {
-        let fill = if resp.hovered() {
-            pal.accent.gamma_multiply(0.9)
-        } else {
-            pal.accent
-        };
-        ui.painter().rect_filled(rect, CornerRadius::same(7), fill);
-        ui.painter().galley(
-            pos2(
-                rect.center().x - galley.size().x / 2.0,
-                rect.center().y - galley.size().y / 2.0,
-            ),
-            galley,
-            Color32::WHITE,
-        );
-    }
-    resp.clicked()
-}
-
-fn theme_option_card(
-    ui: &mut egui::Ui,
-    pal: &ModalPalette,
-    theme: HostTheme,
-    title: &str,
-    desc: &str,
-    width: f32,
-    selected: bool,
-) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 96.0), Sense::click());
-    if ui.is_rect_visible(rect) {
-        let fill = if selected {
-            pal.accent_soft
-        } else if resp.hovered() {
-            pal.card_hover
-        } else {
-            pal.card
-        };
-        let stroke = if selected {
-            Stroke::new(1.6, pal.accent)
-        } else {
-            Stroke::new(1.0, pal.border)
-        };
-        ui.painter().rect(
-            rect,
-            CornerRadius::same(10),
-            fill,
-            stroke,
-            egui::StrokeKind::Inside,
-        );
-
-        // Mini window swatch ở phía trên thẻ
-        let swatch =
-            Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(rect.width() - 24.0, 34.0));
-        match theme {
-            HostTheme::Light => {
-                ui.painter().rect(
-                    swatch,
-                    CornerRadius::same(5),
-                    Color32::WHITE,
-                    Stroke::new(1.0, Color32::from_rgb(0xCB, 0xD5, 0xE1)),
-                    egui::StrokeKind::Inside,
-                );
-                ui.painter().rect_filled(
-                    Rect::from_min_size(
-                        swatch.min + vec2(1.0, 1.0),
-                        vec2(swatch.width() - 2.0, 8.0),
-                    ),
-                    CornerRadius {
-                        nw: 4,
-                        ne: 4,
-                        sw: 0,
-                        se: 0,
-                    },
-                    Color32::from_rgb(0xEA, 0xEE, 0xF2),
-                );
-            }
-            HostTheme::Dark => {
-                ui.painter().rect(
-                    swatch,
-                    CornerRadius::same(5),
-                    Color32::from_rgb(0x16, 0x1A, 0x20),
-                    Stroke::new(1.0, Color32::from_rgb(0x33, 0x41, 0x55)),
-                    egui::StrokeKind::Inside,
-                );
-                ui.painter().rect_filled(
-                    Rect::from_min_size(
-                        swatch.min + vec2(1.0, 1.0),
-                        vec2(swatch.width() - 2.0, 8.0),
-                    ),
-                    CornerRadius {
-                        nw: 4,
-                        ne: 4,
-                        sw: 0,
-                        se: 0,
-                    },
-                    Color32::from_rgb(0x22, 0x28, 0x31),
-                );
-            }
-            HostTheme::System => {
-                let mid_x = swatch.center().x;
-                ui.painter().rect_filled(
-                    Rect::from_min_max(swatch.min, pos2(mid_x, swatch.bottom())),
-                    CornerRadius {
-                        nw: 5,
-                        ne: 0,
-                        sw: 5,
-                        se: 0,
-                    },
-                    Color32::WHITE,
-                );
-                ui.painter().rect_filled(
-                    Rect::from_min_max(pos2(mid_x, swatch.top()), swatch.max),
-                    CornerRadius {
-                        nw: 0,
-                        ne: 5,
-                        sw: 0,
-                        se: 5,
-                    },
-                    Color32::from_rgb(0x16, 0x1A, 0x20),
-                );
-                ui.painter().rect_stroke(
-                    swatch,
-                    CornerRadius::same(5),
-                    Stroke::new(1.0, pal.border),
-                    egui::StrokeKind::Inside,
-                );
-            }
-        }
-
-        ui.painter().text(
-            pos2(rect.left() + 12.0, rect.bottom() - 32.0),
-            Align2::LEFT_CENTER,
-            title,
-            FontId::proportional(13.0),
-            if selected {
-                pal.accent_text
-            } else {
-                pal.text_strong
-            },
-        );
-        ui.painter().text(
-            pos2(rect.left() + 12.0, rect.bottom() - 15.0),
-            Align2::LEFT_CENTER,
-            desc,
-            FontId::proportional(11.0),
-            pal.text_muted,
-        );
-    }
-    resp.clicked()
 }

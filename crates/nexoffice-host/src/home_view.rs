@@ -13,6 +13,7 @@ use egui::{
 };
 
 use crate::persistence::{HomeStart, HomeViewPref};
+use crate::theme::{Palette, ui_scale_of};
 use crate::{ModuleKind, NexHostState, tab_strip};
 
 mod paint;
@@ -31,15 +32,6 @@ fn ease_out_back(t: f32) -> f32 {
     const C3: f32 = C1 + 1.0;
     let x = t - 1.0;
     1.0 + C3 * x * x * x + C1 * x * x
-}
-
-/// Tỉ lệ giao diện hiện tại (HostUiScale: Nhỏ 0.94 / Chuẩn 1.0 / Lớn 1.12).
-fn ui_scale_of(ui: &egui::Ui) -> f32 {
-    ui.style()
-        .text_styles
-        .get(&egui::TextStyle::Body)
-        .map_or(1.0, |f| f.size / 13.0)
-        .clamp(0.5, 2.0)
 }
 
 fn lerp_f32(a: f32, b: f32, t: f32) -> f32 {
@@ -483,43 +475,6 @@ pub(crate) fn filter_entries<'a>(
         .collect()
 }
 
-struct HomePalette {
-    dark: bool,
-    canvas_bg: Color32,
-    card_bg: Color32,
-    card_hover: Color32,
-    border: Color32,
-    text_strong: Color32,
-    text: Color32,
-    text_muted: Color32,
-    teal: Color32,
-    teal_soft: Color32,
-    teal_text: Color32,
-    seg_active_bg: Color32,
-    seg_active_text: Color32,
-}
-
-impl HomePalette {
-    fn of(dark: bool) -> Self {
-        let p = crate::theme::Palette::of(dark);
-        Self {
-            dark: p.dark,
-            canvas_bg: p.canvas_bg,
-            card_bg: p.card_bg,
-            card_hover: p.card_hover,
-            border: p.border,
-            text_strong: p.text_strong,
-            text: p.text,
-            text_muted: p.text_muted,
-            teal: p.teal,
-            teal_soft: p.teal_soft,
-            teal_text: p.teal_text,
-            seg_active_bg: p.seg_active_bg,
-            seg_active_text: p.seg_active_text,
-        }
-    }
-}
-
 /// Bảng màu `.nex-sidebar` (light lấy đúng token HTML, dark tương đương có độ tương phản tương ứng).
 struct SidebarPalette {
     bg: Color32,
@@ -606,7 +561,7 @@ pub(crate) fn render_home_view(
     show_file_path: bool,
 ) -> HomeActions {
     let mut actions = HomeActions::default();
-    let pal = HomePalette::of(ui.visuals().dark_mode);
+    let pal = Palette::of(ui.visuals().dark_mode);
     let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
     state.poll_thumbnails(ui.ctx());
 
@@ -628,7 +583,7 @@ pub(crate) fn render_home_view(
     };
 
     let full = ui.available_rect_before_wrap();
-    let ui_scale = ui_scale_of(ui);
+    let ui_scale = ui_scale_of(ui.ctx());
     let sp = SidebarPalette::of(pal.dark);
     let sidebar_rect = Rect::from_min_size(
         full.min,
@@ -886,7 +841,7 @@ pub(crate) fn render_home_view(
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // `.toolbar-actions { gap: 10px }`, co theo tỉ lệ UI.
-                    ui.spacing_mut().item_spacing.x = 10.0 * ui_scale_of(ui);
+                    ui.spacing_mut().item_spacing.x = 10.0 * ui_scale_of(ui.ctx());
                     let new_resp = solid_teal_button(ui, &pal, txt("Tạo mới", "New file"));
                     egui::Popup::menu(&new_resp).show(|ui| {
                         ui.set_min_width(210.0);

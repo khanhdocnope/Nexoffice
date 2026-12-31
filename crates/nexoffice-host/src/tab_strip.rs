@@ -12,58 +12,22 @@ pub(crate) const MIN_WIDTH: f32 = 96.0;
 const FIXED: f32 = 62.0;
 const PILL_RADIUS: CornerRadius = CornerRadius::same(6);
 
-/// Màu nhấn đậm của từng loại tài liệu (Word, Excel, PowerPoint, PDF).
-pub(crate) fn accent(kind: ModuleKind) -> Color32 {
-    match kind {
-        ModuleKind::Word => Color32::from_rgb(0x25, 0x63, 0xEB),
-        ModuleKind::Sheet => Color32::from_rgb(0x1E, 0x7E, 0x48),
-        ModuleKind::Deck => Color32::from_rgb(0xD2, 0x57, 0x26),
-        ModuleKind::Pdf => Color32::from_rgb(0xC8, 0x32, 0x32),
-    }
-}
+/// Màu nhấn đậm của từng loại tài liệu: nguồn duy nhất ở `crate::theme`, giữ re-export tại đây
+/// vì thanh tab và các màn hình khác đã quen gọi qua `tab_strip::accent`.
+pub(crate) use crate::theme::accent;
 
 fn active_pill_colors(kind: ModuleKind, dark: bool) -> (Color32, Color32) {
-    if dark {
-        let base = Color32::from_rgb(0x23, 0x28, 0x32);
-        let fill = base.lerp_to_gamma(accent(kind), 0.28);
-        return (fill, Color32::from_rgb(0xF1, 0xF5, 0xF9));
-    }
-    match kind {
-        ModuleKind::Word => (
-            Color32::from_rgb(0xD7, 0xE5, 0xFD),
-            Color32::from_rgb(0x1E, 0x40, 0xAF),
-        ),
-        ModuleKind::Sheet => (
-            Color32::from_rgb(0xD2, 0xEC, 0xDC),
-            Color32::from_rgb(0x16, 0x65, 0x34),
-        ),
-        ModuleKind::Deck => (
-            Color32::from_rgb(0xFA, 0xDF, 0xD4),
-            Color32::from_rgb(0x9A, 0x34, 0x12),
-        ),
-        ModuleKind::Pdf => (
-            Color32::from_rgb(0xF9, 0xD8, 0xD8),
-            Color32::from_rgb(0x99, 0x1B, 0x1B),
-        ),
-    }
+    crate::theme::accent_pill(kind, dark)
 }
 
 /// Màu nền thanh tab trên cùng.
 pub(crate) fn bar_fill(dark: bool) -> Color32 {
-    if dark {
-        Color32::from_rgb(0x1D, 0x21, 0x29)
-    } else {
-        Color32::from_rgb(0xEA, 0xEC, 0xEB)
-    }
+    crate::theme::Palette::of(dark).tab_bar_bg
 }
 
 /// Viền mảnh dưới thanh tab trên cùng.
 pub(crate) fn bar_border(dark: bool) -> Color32 {
-    if dark {
-        Color32::from_rgb(0x2F, 0x36, 0x42)
-    } else {
-        Color32::from_rgb(0xDC, 0xE1, 0xDF)
-    }
+    crate::theme::Palette::of(dark).tab_bar_border
 }
 
 pub(crate) fn bar_frame(style: &egui::Style) -> egui::Frame {

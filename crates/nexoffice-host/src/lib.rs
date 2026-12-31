@@ -87,6 +87,7 @@ impl ModuleKind {
 }
 
 mod command_palette;
+mod components;
 mod fonts;
 mod home_view;
 mod host_ui;

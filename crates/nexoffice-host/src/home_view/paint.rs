@@ -1,6 +1,8 @@
 //! Painting and display helpers of Home Hub, split from home_view.rs.
 use super::*;
 
+use crate::theme::{Palette, ui_scale_of};
+
 pub(super) fn count_folder_docs(dir: &Path) -> usize {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return 0;
@@ -16,7 +18,7 @@ pub(super) fn count_folder_docs(dir: &Path) -> usize {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn sidebar_item(
     ui: &mut egui::Ui,
-    pal: &HomePalette,
+    pal: &Palette,
     sp: &SidebarPalette,
     scale: f32,
     label: &str,
@@ -426,8 +428,8 @@ pub(super) fn sidebar_add_folder_link(
 
 /// Ô tìm kiếm `.toolbar-search`: rộng 220px giãn lên 245px khi focus, icon kính lúp bên trái
 /// phóng nhẹ khi focus, viền chuyển xám → teal kèm ring focus 3px; hỗ trợ Sáng/Tối và tỉ lệ UI.
-pub(super) fn search_box(ui: &mut egui::Ui, pal: &HomePalette, query: &mut String, hint: &str) {
-    let scale = ui_scale_of(ui);
+pub(super) fn search_box(ui: &mut egui::Ui, pal: &Palette, query: &mut String, hint: &str) {
+    let scale = ui_scale_of(ui.ctx());
     let ctx = ui.ctx().clone();
     let box_id = ui.make_persistent_id("nexoffice_home_search_box");
     let input_id = ui.make_persistent_id("nexoffice_home_search_input");
@@ -650,8 +652,8 @@ pub(super) fn paint_plus_icon(
 
 /// Nút `.btn-open-doc`: nền trắng, viền slate, icon tờ tài liệu + chữ 14px,
 /// hover nền xám nhạt + đổ bóng nhẹ, icon nhấc lên 1.5px & đổi teal, nhấn co còn 97%.
-pub(super) fn outlined_button(ui: &mut egui::Ui, pal: &HomePalette, label: &str) -> Response {
-    let scale = ui_scale_of(ui);
+pub(super) fn outlined_button(ui: &mut egui::Ui, pal: &Palette, label: &str) -> Response {
+    let scale = ui_scale_of(ui.ctx());
     let ctx = ui.ctx().clone();
     let font_size = 14.0 * scale;
     let pad_x = 14.0 * scale;
@@ -757,8 +759,8 @@ pub(super) fn outlined_button(ui: &mut egui::Ui, pal: &HomePalette, label: &str)
 
 /// Nút `.btn-create-new`: nền teal đặc #0f766e, vệt sáng 50% lướt qua khi hover,
 /// icon dấu cộng xoay 90°, hover sậm hơn + bóng teal 0 3px 8px, nhấn co còn 97%.
-pub(super) fn solid_teal_button(ui: &mut egui::Ui, _pal: &HomePalette, label: &str) -> Response {
-    let scale = ui_scale_of(ui);
+pub(super) fn solid_teal_button(ui: &mut egui::Ui, _pal: &Palette, label: &str) -> Response {
+    let scale = ui_scale_of(ui.ctx());
     let ctx = ui.ctx().clone();
     let font_size = 14.0 * scale;
     let pad_x = 16.0 * scale;
@@ -930,7 +932,7 @@ pub(super) fn paint_hover_sheen(
 
 pub(super) fn quick_create_card(
     ui: &mut egui::Ui,
-    pal: &HomePalette,
+    pal: &Palette,
     kind: ModuleKind,
     title: &str,
     subtitle: &str,
@@ -1010,7 +1012,7 @@ pub(super) fn quick_create_card(
 
 pub(super) fn filter_segmented_bar(
     ui: &mut egui::Ui,
-    pal: &HomePalette,
+    pal: &Palette,
     filter: &mut HomeFilter,
     is_en: bool,
 ) {
@@ -1096,7 +1098,7 @@ pub(super) fn filter_segmented_bar(
 
 pub(super) fn view_mode_toggle(
     ui: &mut egui::Ui,
-    pal: &HomePalette,
+    pal: &Palette,
     mode: &mut HomeViewMode,
     is_en: bool,
 ) {
@@ -1327,7 +1329,7 @@ pub(crate) fn paint_doc_icon(painter: &egui::Painter, rect: Rect, kind: ModuleKi
 #[allow(clippy::too_many_arguments)]
 pub(super) fn document_grid_card(
     ui: &mut egui::Ui,
-    pal: &HomePalette,
+    pal: &Palette,
     entry: &HomeEntry,
     thumb: Option<&TextureHandle>,
     width: f32,
@@ -1700,7 +1702,7 @@ pub(super) fn paint_mini_preview(painter: &egui::Painter, area: Rect, kind: Modu
 #[allow(clippy::too_many_arguments)]
 pub(super) fn document_list_row(
     ui: &mut egui::Ui,
-    pal: &HomePalette,
+    pal: &Palette,
     entry: &HomeEntry,
     width: f32,
     is_en: bool,
@@ -1844,7 +1846,7 @@ pub(super) fn document_list_row(
 
 pub(super) fn compact_action_btn(
     ui: &mut egui::Ui,
-    pal: &HomePalette,
+    pal: &Palette,
     label: &str,
     fg: Color32,
     border: Color32,
@@ -1892,7 +1894,7 @@ pub(super) fn paint_checkbox(
     painter: &egui::Painter,
     rect: Rect,
     checked: bool,
-    pal: &HomePalette,
+    pal: &Palette,
 ) {
     let fill = if checked { pal.teal } else { pal.card_bg };
     let stroke = if checked { pal.teal } else { pal.text_muted };
