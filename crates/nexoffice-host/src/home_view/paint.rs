@@ -1890,12 +1890,7 @@ pub(super) fn compact_action_btn(
     enabled && resp.clicked()
 }
 
-pub(super) fn paint_checkbox(
-    painter: &egui::Painter,
-    rect: Rect,
-    checked: bool,
-    pal: &Palette,
-) {
+pub(super) fn paint_checkbox(painter: &egui::Painter, rect: Rect, checked: bool, pal: &Palette) {
     let fill = if checked { pal.teal } else { pal.card_bg };
     let stroke = if checked { pal.teal } else { pal.text_muted };
     painter.rect(

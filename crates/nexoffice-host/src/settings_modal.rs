@@ -5,17 +5,16 @@
 use std::path::PathBuf;
 
 use egui::{
-    Align2, Area, Color32, CornerRadius, FontId, Id, Order, Rect, Sense, Stroke, pos2,
-    vec2,
+    Align2, Area, Color32, CornerRadius, FontId, Id, Order, Rect, Sense, Stroke, pos2, vec2,
 };
 
-use crate::persistence::{
-    HomeStart, HomeViewPref, HostLanguage, HostSettings, HostTheme, HostUiFont, HostUiScale,
-    ModuleThemePref,
-};
 use crate::components::{
     action_button, card_divider, primary_button, segmented_choice, setting_card, setting_row,
     theme_option_card, toggle_switch,
+};
+use crate::persistence::{
+    HomeStart, HomeViewPref, HostLanguage, HostSettings, HostTheme, HostUiFont, HostUiScale,
+    ModuleThemePref,
 };
 use crate::theme::{Palette, ui_scale_of};
 use crate::{OcrInstallAction, fonts};
@@ -1585,14 +1584,7 @@ fn close_circle_button(
             center,
             14.0,
             fill,
-            Stroke::new(
-                1.0,
-                if resp.hovered() {
-                    pal.teal
-                } else {
-                    pal.border
-                },
-            ),
+            Stroke::new(1.0, if resp.hovered() { pal.teal } else { pal.border }),
         );
         let d = 4.2;
         let s = Stroke::new(1.5, pal.text_strong);

@@ -541,10 +541,7 @@ fn handle_press(app: &mut SheetApp, input: &InteractionInput<'_>) {
     // bạch: nhấn lần hai trên cùng ô trong 450 ms chỉ ghi dấu ứng viên; sửa ô chỉ xảy ra khi
     // nhả chuột tại chỗ không kéo (handle_release). Kéo đi thì ứng viên bị huỷ ở lần nhả đó.
     if !resp.drag_started() {
-        if !ref_box_picks
-            && !mods.shift
-            && app.grid.last_click.is_some_and(|(last, at)| last == c && now - at < 450.0)
-        {
+        if !ref_box_picks && !mods.shift && app.grid.last_click.is_some_and(|(last, at)| last == c && now - at < 450.0) {
             app.grid.pending_dblclick = Some(c);
         } else {
             app.grid.pending_dblclick = None;
@@ -842,10 +839,7 @@ fn handle_release(app: &mut SheetApp, input: &InteractionInput<'_>) {
                 // mới sửa ô; đã kéo mở rộng vùng thì huỷ ứng viên và chỉ là chọn vùng.
                 let pending = app.grid.pending_dblclick.take();
                 let still_single = match &pending {
-                    Some(cell) => app
-                        .session
-                        .active()
-                        .is_some_and(|d| d.selection.current() == RangeRef::cell(*cell)),
+                    Some(cell) => app.session.active().is_some_and(|d| d.selection.current() == RangeRef::cell(*cell)),
                     None => false,
                 };
                 if !resp.dragged()

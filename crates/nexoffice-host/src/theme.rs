@@ -102,7 +102,6 @@ impl Palette {
             }
         }
     }
-
 }
 /// Màu nhấn đậm của từng loại tài liệu (Word xanh dương, Sheet xanh lá, Deck cam, PDF đỏ).
 pub(crate) fn accent(kind: ModuleKind) -> Color32 {
