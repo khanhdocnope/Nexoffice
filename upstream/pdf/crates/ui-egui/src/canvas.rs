@@ -318,6 +318,10 @@ pub struct PageSession {
     /// Addresses written as plain text on a page (#4207), with the text layer they were found in.
     pub(crate) text_links: HashMap<usize, (Arc<PageText>, Arc<[TextLink]>)>,
     pub(crate) text_failed: HashSet<usize>,
+    /// nex: patch 019 — các trang có text layer cũ đang chờ bản mới sau khi sửa một trang
+    /// (stale-while-revalidate): entry cũ vẫn hiển thị tới khi bản mới về, thay vì xoá ngay
+    /// trong `page_changed` gây nhấp nháy chữ trên trang vừa sửa.
+    pub(crate) text_stale: HashSet<usize>,
     /// The background jobs that extract text layers, made on the first pass that has the app's job host.
     // PLAN: pdf-canvas-w10's `want_text` and `cache.rs` read `text_queue` as a `JobQueue`; they take this `Option`
     // (`as_mut()`), since a `JobQueue` needs the host's jobs and `DocView::new` has none.
@@ -444,6 +448,7 @@ impl PageSession {
             texts: HashMap::new(),
             text_links: HashMap::new(),
             text_failed: HashSet::new(),
+            text_stale: HashSet::new(),
             text_queue: None,
             highlight_fields,
             flash: None,

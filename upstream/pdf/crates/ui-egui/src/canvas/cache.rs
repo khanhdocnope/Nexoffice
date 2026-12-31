@@ -52,6 +52,7 @@ impl DocView {
         self.revisions.bump_all();
         self.session.forms.unbaked.clear();
         self.session.texts.clear();
+        self.session.text_stale.clear();
         self.session.text_failed.clear();
         if let Some(queue) = &self.session.text_queue {
             let _dropped = queue.reprioritize(|_, _| None);
@@ -75,7 +76,9 @@ impl DocView {
     /// re-read its text, keep everything else.
     pub fn page_changed(&mut self, page: usize) {
         self.revisions.bump(page);
-        self.session.texts.remove(&page);
+        // nex: patch 019 — giữ text layer cũ trên màn hình trong lúc bản mới được trích
+        // xuất lại (đánh dấu stale), thay vì xoá ngay gây nhấp nháy chữ trang vừa sửa.
+        self.session.text_stale.insert(page);
         self.session.text_failed.remove(&page);
         if let Some(queue) = &self.session.text_queue {
             let _dropped = queue.reprioritize(|key, priority| (*key != page).then_some(priority));
@@ -128,11 +131,13 @@ impl DocView {
             match outcome.text {
                 Some(t) => {
                     self.session.texts.insert(page, t);
+                    self.session.text_stale.remove(&page);
                     self.refresh_find_page(page);
                 }
                 None => {
                     log::warn!("page {} text: {}", page + 1, outcome.error.unwrap_or_default());
                     self.session.text_failed.insert(page);
+                    self.session.text_stale.remove(&page);
                     if let Some(f) = self.find.as_mut() {
                         f.matches.set_page(page, Vec::new());
                     }
@@ -145,7 +150,10 @@ impl DocView {
         let config = session.render_config(self.id).unwrap_or_default();
         let ranked = visible.iter().map(|p| (*p, Priority::VISIBLE)).chain(rest.iter().map(|p| (*p, Priority::BACKGROUND)));
         for (page, priority) in ranked {
-            if page >= self.page_count || self.session.texts.contains_key(&page) || self.session.text_failed.contains(&page) || queue.contains(&page)
+            if page >= self.page_count
+                || (self.session.texts.contains_key(&page) && !self.session.text_stale.contains(&page))
+                || self.session.text_failed.contains(&page)
+                || queue.contains(&page)
             {
                 continue;
             }
@@ -186,6 +194,7 @@ impl DocView {
         rest.sort_by_key(|p| p.abs_diff(current));
         keep.extend(rest.into_iter().take(MAX_CACHED_TEXT_PAGES));
         self.session.texts.retain(|p, _| keep.contains(p));
+        self.session.text_stale.retain(|p| keep.contains(p));
     }
 
     /// Device scale of a page raster: exactly the device scale, as a raster at any other scale is
