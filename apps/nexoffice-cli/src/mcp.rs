@@ -308,7 +308,7 @@ impl UnifiedMcpServer {
                 }
                 let abs = std::path::absolute(Path::new(path_str))
                     .unwrap_or_else(|_| PathBuf::from(path_str));
-                match pipe::send_open_to_pipe(&self.pipe_name, &[abs.clone()]) {
+                match pipe::send_open_to_pipe(&self.pipe_name, std::slice::from_ref(&abs)) {
                     Ok(()) => text_json_result(&json!({ "opened": abs.to_string_lossy() })),
                     Err(e) => error_result(e),
                 }

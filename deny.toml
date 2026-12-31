@@ -73,6 +73,11 @@ ignore = [
     # it is not linked into the Windows NexOffice.exe. Revisit when the zbus stack is upgraded.
     { id = "RUSTSEC-2026-0724", reason = "zbus D-Bus path is Linux-only + dev-dep; not linked into Windows exe" },
     { id = "RUSTSEC-2026-0740", reason = "zbus D-Bus path is Linux-only + dev-dep; not linked into Windows exe" },
+    # zvariant 5.15.1 signature-copy (RUSTSEC-2026-0741): mỗi container giữ bản sao signature
+    # khiến dữ liệu độc hại phình RAM/panic. zvariant chỉ tới qua accesskit_unix/atspi (Linux
+    # a11y) + dev-dep của pdfcraft-platform, không link vào NexOffice.exe trên Windows.
+    # Revisit khi zbus/zvariant được nâng cấp qua PR riêng (hard rule: không cargo update).
+    { id = "RUSTSEC-2026-0741", reason = "zvariant signature-copy; Linux a11y stack via accesskit_unix, not linked into Windows exe" },
     # chrono is unmaintained (no vulnerability, every version affected, no release to move to).
     # The Rust house rules require time to go through chrono, and craft-libs (craft-pdf,
     # craft-pkcs7, craft-mime, craft-update) depend on it, so a successor is chosen in
