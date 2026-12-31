@@ -151,6 +151,7 @@ pub(crate) fn ui_scale_of(ctx: &egui::Context) -> f32 {
 
 /// Token kích thước dùng chung (chưa nhân scale; nhân qua [`tokens::radius`] / `* ui_scale`).
 /// Màn hình mới dùng các hằng này; màn hình cũ chuyển dần khi đụng tới.
+#[allow(dead_code)] // token cho màn hình mới dùng dần; xoá thuộc tính này khi đã có call site
 pub(crate) mod tokens {
     /// Khoảng cách tiêu chuẩn (px gốc, chưa nhân scale).
     pub(crate) const SPACE_XS: f32 = 4.0;
