@@ -357,6 +357,10 @@ pub struct GridState {
     /// The selection outline on its way to a new selection.
     pub glide: crate::selection_glide::SelectionGlide,
     pub last_click: Option<(CellRef, f64)>,
+    /// nex: patch 014 — ô ứng viên double-click đang chờ phán quyết ở lần nhả chuột: đặt khi
+    /// nhấn lần hai trên cùng ô trong 450 ms, huỷ khi kéo chọn vùng (nhả chuột mà vẫn là ô
+    /// đơn mới kích hoạt sửa ô ở handle_release).
+    pub pending_dblclick: Option<CellRef>,
     pub hover_cell: Option<CellRef>,
     pub last_autosave: f64,
     pub last_border: String,

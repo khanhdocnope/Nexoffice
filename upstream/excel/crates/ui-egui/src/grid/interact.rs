@@ -537,10 +537,17 @@ fn handle_press(app: &mut SheetApp, input: &InteractionInput<'_>) {
     // and a link is not followed nor a checkbox toggled.
     let ref_box_picks = app.dialog.as_ref().is_some_and(|d| d.ref_box_picks());
     let acts = primary_clicked && !ref_box_picks;
-    // nex: patch 013 — starting a drag on a recently clicked cell must select a range, not enter Edit mode.
+    // nex: patch 014 (thay patch 013) — double-click và kéo chọn vùng là hai hành động tách
+    // bạch: nhấn lần hai trên cùng ô trong 450 ms chỉ ghi dấu ứng viên; sửa ô chỉ xảy ra khi
+    // nhả chuột tại chỗ không kéo (handle_release). Kéo đi thì ứng viên bị huỷ ở lần nhả đó.
     if !resp.drag_started() {
-        if !ref_box_picks && handle_cell_double_click(app, input, c, now) {
-            return;
+        if !ref_box_picks
+            && !mods.shift
+            && app.grid.last_click.is_some_and(|(last, at)| last == c && now - at < 450.0)
+        {
+            app.grid.pending_dblclick = Some(c);
+        } else {
+            app.grid.pending_dblclick = None;
         }
         app.grid.last_click = Some((c, now));
     }
@@ -612,33 +619,28 @@ fn note_selecting_press(app: &mut SheetApp) {
     }
 }
 
-fn handle_cell_double_click(app: &mut SheetApp, input: &InteractionInput<'_>, c: CellRef, now: f64) -> bool {
-    let (sh, mods) = (input.sheet, input.modifiers);
-    if let Some((last, at)) = app.grid.last_click
-        && last == c
-        && now - at < 450.0
-        && !mods.shift
-    {
-        app.grid.last_click = None;
-        // A PivotTable's value cell shows its source records on a new sheet (Excel's Show
-        // Details); its labels and headers still edit.
-        if sh.pivots.iter().any(|pt| pt.last_range.is_some_and(|r| r.contains(c))) {
-            let not_a_value_cell =
-                gridcraft_engine::EngineError::Disabled("pivot.showDetails".into(), gridcraft_engine::pivot::NOT_A_VALUE_CELL.into()).to_string();
-            match app.run("pivot.showDetails", json!({"cell": c.a1()})) {
-                Ok(_) => return true,
-                Err(e) if e == not_a_value_cell => {}
-                Err(e) => {
-                    app.message = Some((crate::i18n::brand("GridCraft").into(), crate::clean_error(&e)));
-                    return true;
-                }
+/// nex: patch 014 — kích hoạt sửa ô khi nhả chuột tại chỗ không kéo trên ô ứng viên
+/// double-click. Logic PivotTable giữ nguyên từ `handle_cell_double_click` cũ; điều kiện
+/// 450 ms đã được kiểm chứng lúc nhấn và ghi vào `pending_dblclick`.
+fn handle_cell_edit_on_release(app: &mut SheetApp, input: &InteractionInput<'_>, c: CellRef) -> bool {
+    let sh = input.sheet;
+    // A PivotTable's value cell shows its source records on a new sheet (Excel's Show
+    // Details); its labels and headers still edit.
+    if sh.pivots.iter().any(|pt| pt.last_range.is_some_and(|r| r.contains(c))) {
+        let not_a_value_cell =
+            gridcraft_engine::EngineError::Disabled("pivot.showDetails".into(), gridcraft_engine::pivot::NOT_A_VALUE_CELL.into()).to_string();
+        match app.run("pivot.showDetails", json!({"cell": c.a1()})) {
+            Ok(_) => return true,
+            Err(e) if e == not_a_value_cell => {}
+            Err(e) => {
+                app.message = Some((crate::i18n::brand("GridCraft").into(), crate::clean_error(&e)));
+                return true;
             }
         }
-        // Following a hyperlink requires a single click in Excel; double-click edits.
-        app.begin_edit(None, false);
-        return true;
     }
-    false
+    // Following a hyperlink requires a single click in Excel; double-click edits.
+    app.begin_edit(None, false);
+    true
 }
 
 /// What a press at `p` lands on, for slicer tiles and the generic object handling alike, so the
@@ -836,7 +838,24 @@ fn handle_release(app: &mut SheetApp, input: &InteractionInput<'_>) {
                 {
                     select_to_pointer(app, geo, sh, wb, p);
                 }
-                format_painter_apply(app);
+                // nex: patch 014 — nhả tại chỗ không kéo trên ô ứng viên double-click thì
+                // mới sửa ô; đã kéo mở rộng vùng thì huỷ ứng viên và chỉ là chọn vùng.
+                let pending = app.grid.pending_dblclick.take();
+                let still_single = match &pending {
+                    Some(cell) => app
+                        .session
+                        .active()
+                        .is_some_and(|d| d.selection.current() == RangeRef::cell(*cell)),
+                    None => false,
+                };
+                if !resp.dragged()
+                    && still_single
+                    && let Some(cell) = pending
+                {
+                    handle_cell_edit_on_release(app, input, cell);
+                } else {
+                    format_painter_apply(app);
+                }
             }
             // Whole rows or columns clicked or dragged over by their headers.
             Drag::Rows(_) | Drag::Cols(_) => format_painter_apply(app),
