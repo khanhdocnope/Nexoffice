@@ -82,7 +82,7 @@ nexoffice/
 │   ├── excel/               # Spreadsheet engine & UI crates
 │   ├── powerpoint/          # Presentation engine & UI crates
 │   └── pdf/                 # PDF engine, OCR & UI crates
-├── patches/                 # Documented NexOffice adaptations (001–019)
+├── patches/                 # Documented NexOffice adaptations (001–020)
 ├── packaging/windows/       # Bilingual per-user NSIS installer (nexoffice.nsi)
 └── assets/app-icon/         # NexOffice PNG icon set & multi-size Windows .ico
 ```

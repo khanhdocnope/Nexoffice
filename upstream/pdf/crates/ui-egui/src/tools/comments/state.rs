@@ -81,9 +81,21 @@ const SETTLE_MAX: usize = 16;
 impl CommentView {
     /// Remember a released drag drawing so it stays on screen until its page is re-rendered.
     pub(crate) fn settle(&mut self, now: f64, page: usize, tool: CommentTool, points: &[[f64; 2]]) {
+        // nex: patch 020 — text markups settle too: without a temporary drawing the new
+        // highlight only appears when the page raster is redrawn, so it lands with a jolt
+        // the moment the mouse is released.
         if !matches!(
             tool,
-            CommentTool::Ink | CommentTool::FreehandHighlight | CommentTool::Line | CommentTool::Arrow | CommentTool::Rectangle | CommentTool::Oval
+            CommentTool::Ink
+                | CommentTool::FreehandHighlight
+                | CommentTool::Line
+                | CommentTool::Arrow
+                | CommentTool::Rectangle
+                | CommentTool::Oval
+                | CommentTool::Highlight
+                | CommentTool::Underline
+                | CommentTool::StrikeOut
+                | CommentTool::Squiggly
         ) {
             return;
         }

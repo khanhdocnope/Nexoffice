@@ -82,7 +82,7 @@ nexoffice/
 │   ├── excel/               # Engine & UI cho Excel
 │   ├── powerpoint/          # Engine & UI cho PowerPoint
 │   └── pdf/                 # Engine, OCR & UI cho PDF
-├── patches/                 # Tài liệu các bản vá thích nghi của NexOffice (001–019)
+├── patches/                 # Tài liệu các bản vá thích nghi của NexOffice (001–020)
 ├── packaging/windows/       # Bộ cài NSIS song ngữ per-user (nexoffice.nsi)
 └── assets/app-icon/         # Bộ icon PNG & Windows .ico đa kích thước của NexOffice
 ```
