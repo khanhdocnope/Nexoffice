@@ -13,7 +13,8 @@ use wordcraft_ui_egui::i18n::{self, Lang};
 use wordcraft_ui_egui::prefs::Prefs;
 use wordcraft_ui_egui::{Services, WordApp};
 
-static SETTINGS_CACHE: OnceLock<Mutex<Vec<(PathBuf, SharedSettings<Prefs>)>>> = OnceLock::new();
+type SettingsCache = Mutex<Vec<(PathBuf, SharedSettings<Prefs>)>>;
+static SETTINGS_CACHE: OnceLock<SettingsCache> = OnceLock::new();
 static LOADED_USER_FONT_DIR: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
 
 /// Configuration for creating an embedded [`WordModule`] tab inside NexOffice.

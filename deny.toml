@@ -72,6 +72,7 @@ ignore = [
     # stack (accesskit_unix/atspi, arboard/wl-clipboard) plus a pdfcraft-platform dev-dependency;
     # it is not linked into the Windows NexOffice.exe. Revisit when the zbus stack is upgraded.
     { id = "RUSTSEC-2026-0724", reason = "zbus D-Bus path is Linux-only + dev-dep; not linked into Windows exe" },
+    { id = "RUSTSEC-2026-0740", reason = "zbus D-Bus path is Linux-only + dev-dep; not linked into Windows exe" },
     # chrono is unmaintained (no vulnerability, every version affected, no release to move to).
     # The Rust house rules require time to go through chrono, and craft-libs (craft-pdf,
     # craft-pkcs7, craft-mime, craft-update) depend on it, so a successor is chosen in

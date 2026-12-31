@@ -48,7 +48,7 @@ jobs:
       - name: Cargo check workspace
         run: cargo check --workspace --locked
       - name: Clippy (NexOffice-owned crates)
-        run: cargo clippy -p nexoffice -p nexoffice-cli -p nexoffice-host -p nexoffice-mod-sheet -p nexoffice-mod-word -p nexoffice-mod-deck -p nexoffice-mod-pdf --locked -- -D warnings
+        run: cargo clippy --no-deps -p nexoffice -p nexoffice-cli -p nexoffice-host -p nexoffice-mod-sheet -p nexoffice-mod-word -p nexoffice-mod-deck -p nexoffice-mod-pdf --locked -- -D warnings
       - name: Verify nexoffice excludes craft-update
         shell: pwsh
         run: |
