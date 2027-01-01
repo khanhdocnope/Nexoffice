@@ -1,0 +1,37 @@
+name: License & advisory check (cargo-deny)
+
+# Tách khỏi ci.yml: chỉ chạy khi dependency thật sự đổi hoặc theo lịch tuần.
+# Advisory DB cập nhật liên tục khiến job này fail trên mọi push dù deps không đổi
+# (vd RUSTSEC-2026-0752 cho zbus bị ghim cứng =5.19.0 ở các crate ui-egui).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "deny.toml"
+      - "**/Cargo.toml"
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "deny.toml"
+      - "**/Cargo.toml"
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  license-check:
+    name: License, source & advisory check (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: License, source & advisory check
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses sources advisories

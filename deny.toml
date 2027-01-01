@@ -73,6 +73,11 @@ ignore = [
     # it is not linked into the Windows NexOffice.exe. Revisit when the zbus stack is upgraded.
     { id = "RUSTSEC-2026-0724", reason = "zbus D-Bus path is Linux-only + dev-dep; not linked into Windows exe" },
     { id = "RUSTSEC-2026-0740", reason = "zbus D-Bus path is Linux-only + dev-dep; not linked into Windows exe" },
+    # zbus 5.19.0 deadlock khi register/unregister object trong lúc trả lời call
+    # (RUSTSEC-2026-0752): chỉ service D-Bus bị ảnh hưởng; zbus chỉ là Linux D-Bus stack
+    # (accesskit_unix/atspi) + dev-dep pdfcraft-platform, không link vào NexOffice.exe.
+    # Cả ba crate ui-egui đều ghim cứng zbus =5.19.0 nên không thể tự nâng cấp tại đây.
+    { id = "RUSTSEC-2026-0752", reason = "zbus deadlock affects Linux D-Bus services only; pinned =5.19.0 by ui-egui crates, not linked into Windows exe" },
     # zvariant 5.15.1 signature-copy (RUSTSEC-2026-0741): mỗi container giữ bản sao signature
     # khiến dữ liệu độc hại phình RAM/panic. zvariant chỉ tới qua accesskit_unix/atspi (Linux
     # a11y) + dev-dep của pdfcraft-platform, không link vào NexOffice.exe trên Windows.
