@@ -852,3 +852,31 @@ fn home_view_mode_persists_in_settings() {
     assert_eq!(loaded.home_view, HomeViewPref::List);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn leftover_recovery_is_reopened_and_kept_until_resolved() {
+    let dir = temp_test_dir("recovery_orphan");
+    let old = dir.join("recovery").join("word").join("tab-5");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(old.join("copy.bin"), b"unsaved").unwrap();
+    let mut host = NexHostState::default();
+    host.set_data_dir(Some(dir.clone()));
+    host.register_blank_creator(
+        ModuleKind::Word,
+        Box::new(|_, _| Ok(DummyMod::boxed(false, None))),
+    );
+    let ctx = egui::Context::default();
+    assert_eq!(host.open_recovery_tabs(&ctx), 1);
+    // Tab đang giữ khóa nên không mở lần hai.
+    assert_eq!(host.open_recovery_tabs(&ctx), 0);
+    let id = host.tabs[0].id;
+    host.force_close_tab(id);
+    assert!(old.join("copy.bin").exists());
+    // Module đã xử lý xong bản sao thì thư mục được dọn.
+    assert_eq!(host.open_recovery_tabs(&ctx), 1);
+    std::fs::remove_file(old.join("copy.bin")).unwrap();
+    let id = host.tabs[0].id;
+    host.force_close_tab(id);
+    assert!(!old.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

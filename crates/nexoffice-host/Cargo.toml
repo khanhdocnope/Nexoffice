@@ -9,6 +9,11 @@ license = "MIT OR Apache-2.0"
 egui = { workspace = true }
 eframe = { workspace = true }
 sys-locale = { workspace = true }
+serde_json = { workspace = true }
+ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzip"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
 
 [dev-dependencies]
 eframe = { workspace = true, features = ["glow", "x11", "default_fonts"] }

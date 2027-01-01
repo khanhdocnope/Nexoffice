@@ -450,6 +450,65 @@ impl NexDocumentModule for WordModule {
         }
     }
 
+    fn document_full_text(&self) -> Option<String> {
+        let text = self
+            .app
+            .session
+            .doc
+            .plain_text(wordcraft_doc::StoryRef::Body);
+        (!text.is_empty()).then_some(text)
+    }
+
+    fn replace_text(&mut self, find: &str, with: &str) -> Result<(), String> {
+        use wordcraft_ui_egui::serde_json::json;
+        let mut params = json!({
+            "text": find, "matchCase": true, "wholeWord": false,
+            "regex": false, "wildcards": false, "special": false,
+        });
+        let count = self.app.run("edit.find", params.clone())?["count"].as_u64();
+        if count != Some(1) {
+            return Err("Đoạn cần sửa không còn khớp đúng một chỗ".to_string());
+        }
+        params["with"] = json!(with);
+        let replaced = self.app.run("edit.replaceAll", params)?["replaced"].as_u64();
+        match replaced {
+            Some(1) => Ok(()),
+            Some(0) | None => Err("Không thay được đoạn này".to_string()),
+            // Khớp thêm ở đầu trang, chân trang…: trả lại như cũ.
+            Some(_) => {
+                self.app.run("edit.undo", json!({}))?;
+                Err("Đoạn này còn xuất hiện ở đầu/chân trang hoặc chú thích".to_string())
+            }
+        }
+    }
+
+    fn insert_text(&mut self, anchor: &str, before: bool, text: &str) -> Result<(), String> {
+        use wordcraft_ui_egui::serde_json::{json, to_value};
+        let params = json!({
+            "text": anchor, "matchCase": true, "wholeWord": false,
+            "regex": false, "wildcards": false, "special": false,
+        });
+        let count = self.app.run("edit.find", params.clone())?["count"].as_u64();
+        if count != Some(1) {
+            return Err("Mốc chèn không còn khớp đúng một chỗ".to_string());
+        }
+        // Bỏ vùng đang chọn trước, để không nhầm nó là mốc vừa tìm.
+        let caret = to_value(self.app.session.sel.ordered().0).map_err(|e| e.to_string())?;
+        self.app.run("caret.set", json!({"pos": caret}))?;
+        self.app.run("edit.findNext", params)?;
+        let (start, end) = self.app.session.sel.ordered();
+        if start == end {
+            return Err("Không đặt được con trỏ vào mốc chèn".to_string());
+        }
+        let pos = to_value(if before { start } else { end }).map_err(|e| e.to_string())?;
+        self.app.run("caret.set", json!({"pos": pos}))?;
+        self.app.run(
+            "text.insert",
+            json!({"text": text, "paragraphs": true, "raw": true}),
+        )?;
+        Ok(())
+    }
+
     fn document_outline(&self) -> String {
         let doc = &self.app.session.doc;
         let mut lines = Vec::new();

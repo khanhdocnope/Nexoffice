@@ -240,6 +240,8 @@ impl NexOfficeApp {
         if !restore_errors.is_empty() {
             host.set_notice(restore_errors.join(" | "));
         }
+        // Sau crash: mở lại bản chưa lưu, trước tệp người dùng vừa yêu cầu mở.
+        host.open_recovery_tabs(ctx);
         for path in initial_files {
             host.open_path_or_notice(ctx, &path);
         }

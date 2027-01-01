@@ -27,3 +27,9 @@
 - **DeckCraft:** `crates/engine/src/links.rs`, `crates/ui-egui/src/app/commands.rs`, `crates/ui-egui/src/backstage/{files,info}.rs`, `crates/ui-egui/src/dialogs/about.rs`.
 - **WordCraft:** `crates/ui-egui/src/updates_ui.rs`, `crates/ui-egui/src/lib.rs`, `crates/ui-egui/src/chrome/title_bar.rs`, `crates/ui-egui/src/credits.rs`, `crates/ui-egui/src/app/commands.rs`, `crates/mcp/src/server.rs`, `crates/engine/src/sample.rs`.
 - **PdfCraft:** `apps/pdfcraft/src/main.rs`, `apps/pdfcraft-cli/src/main.rs`, `crates/engine/src/links.rs`, `crates/ui-egui/src/{app.rs,lib.rs,chrome.rs,home.rs,menus.rs}`, `crates/ui-egui/src/dialogs/about.rs`, `crates/ui-egui/src/platform/updates.rs`.
+
+## Panel AI (ngoại lệ được chủ dự án duyệt)
+
+- `nexoffice-host` dùng `ureq` để gọi API tương thích OpenAI tại địa chỉ người dùng nhập; chỉ gửi khi bấm Gửi.
+- HTTPS bắt buộc (HTTP chỉ cho localhost), không theo chuyển hướng. Khóa API lưu trong Windows Credential Manager.
+- AI chỉ đọc tab hiện tại, hoặc mọi tab đang mở khi người dùng bật. Không đọc tệp ngoài app, không sửa tài liệu.

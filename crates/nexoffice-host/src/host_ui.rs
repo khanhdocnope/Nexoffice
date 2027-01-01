@@ -271,6 +271,13 @@ impl NexHostState {
                             if !showing_home {
                                 let gear_resp =
                                     tab_strip::gear_button(ui, txt("Cài đặt", "Settings"));
+                                if ui
+                                    .selectable_label(self.ai.open, txt("Hỏi AI", "Ask AI"))
+                                    .on_hover_text("Ctrl+Shift+A")
+                                    .clicked()
+                                {
+                                    self.ai.open = !self.ai.open;
+                                }
                                 egui::Popup::menu(&gear_resp).show(|ui| {
                                     ui.set_min_width(232.0);
                                     if ui
@@ -411,6 +418,14 @@ impl NexHostState {
                     egui::Stroke::new(1.0, tab_strip::bar_border(ui.visuals().dark_mode)),
                 );
                 self.tab_bar_rect = Some(bar_rect);
+            }
+
+            if !showing_home && !is_fullscreen {
+                let ctrl_shift = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+                if ctx.input_mut(|i| i.consume_key(ctrl_shift, egui::Key::A)) {
+                    self.ai.open = !self.ai.open;
+                }
+                self.show_ai_panel(ui);
             }
 
             let mut notice_dismissed = false;
@@ -594,6 +609,7 @@ impl NexHostState {
                 has_shell_integration: self.shell_integration.is_some(),
                 is_en,
             },
+            &mut self.ai,
         );
         if modal_actions.close {
             self.settings_modal.open = false;
@@ -839,11 +855,13 @@ impl NexHostState {
         let TabEntry {
             module,
             recovery_dir,
+            recovery_lock,
+            recovery_adopted,
             ..
         } = removed_tab;
         drop(module);
         if let Some(dir) = recovery_dir {
-            let _ = std::fs::remove_dir_all(dir);
+            crate::recovery::release(&dir, recovery_lock, recovery_adopted);
         }
     }
 

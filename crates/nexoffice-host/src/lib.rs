@@ -86,6 +86,7 @@ impl ModuleKind {
     }
 }
 
+mod ai;
 mod command_palette;
 mod components;
 mod fonts;
@@ -93,6 +94,7 @@ mod home_view;
 mod host_ui;
 mod modals;
 mod motion;
+mod recovery;
 mod settings_modal;
 mod tab_strip;
 mod theme;
@@ -178,6 +180,18 @@ pub trait NexDocumentModule {
     fn document_text_hint(&self) -> Option<String> {
         None
     }
+    /// Toàn bộ văn bản, cho panel AI đọc theo từng đoạn.
+    fn document_full_text(&self) -> Option<String> {
+        self.document_text_hint()
+    }
+    /// Thay một đoạn chữ xuất hiện đúng một lần; phải hoàn tác được và không tự lưu.
+    fn replace_text(&mut self, _find: &str, _with: &str) -> Result<(), String> {
+        Err("Loại tài liệu này chưa hỗ trợ sửa".to_string())
+    }
+    /// Chèn chữ ngay trước hoặc sau một mốc xuất hiện đúng một lần; `\n` tạo đoạn mới.
+    fn insert_text(&mut self, _anchor: &str, _before: bool, _text: &str) -> Result<(), String> {
+        Err("Loại tài liệu này chưa hỗ trợ chèn".to_string())
+    }
     /// Phác thảo cấu trúc tài liệu đang mở (tiêu đề đầu mục/đoạn đầu/slide đầu/trang) để agent
     /// định hướng trước khi đọc sâu. Mặc định: rỗng (chưa hỗ trợ).
     fn document_outline(&self) -> String {
@@ -235,6 +249,10 @@ pub struct TabEntry {
     /// Thư mục recovery riêng của tab (host cấp khi tạo tab qua opener/blank creator);
     /// `None` với tab tạo trực tiếp bằng `open_tab` (test/preview).
     pub recovery_dir: Option<PathBuf>,
+    /// Khóa giữ `recovery_dir` trong suốt đời tab.
+    recovery_lock: Option<std::fs::File>,
+    /// Thư mục nhận lại từ lần chạy trước: không xóa khi còn bản chưa xử lý.
+    recovery_adopted: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -278,6 +296,7 @@ pub struct NexHostState {
     notice: Option<String>,
     /// Đang hiển thị màn hình Home Hub (ngay cả khi đã có tab mở).
     home_active: bool,
+    ai: ai::AiPanel,
     home: home_view::HomeState,
     /// Tab đang chờ Save As xong để đóng, và số khung hình liên tiếp không còn hộp thoại.
     saving: Option<TabId>,
@@ -342,6 +361,7 @@ impl Default for NexHostState {
             folder_picker: None,
             notice: None,
             home_active: true,
+            ai: ai::AiPanel::default(),
             home: home_view::HomeState::default(),
             saving: None,
             saving_idle: 0,
@@ -409,8 +429,13 @@ impl NexHostState {
         self.tabs.push(TabEntry {
             id,
             module,
+            recovery_lock: None,
+            recovery_adopted: false,
             recovery_dir,
         });
+        if let Some(tab) = self.tabs.last_mut() {
+            tab.recovery_lock = tab.recovery_dir.as_deref().and_then(recovery::claim);
+        }
         self.active_index = self.tabs.len().saturating_sub(1);
         self.home_active = false;
         self.persist_recent_and_session();
@@ -429,24 +454,65 @@ impl NexHostState {
         self.blank_creators.contains_key(&kind)
     }
 
-    /// Thư mục recovery riêng cho một tab sắp tạo (`<data_dir>/recovery/<kind>/tab-<id>`),
-    /// tạo sẵn trên đĩa. `None` khi host không có `data_dir` hoặc tạo thư mục thất bại —
-    /// module khi đó tự dùng thư mục mặc định của mình.
-    fn prepare_recovery_dir(&self, kind: ModuleKind, id: TabId) -> Option<PathBuf> {
+    /// `<data_dir>/recovery/<kind>`.
+    fn recovery_root(&self, kind: ModuleKind) -> Option<PathBuf> {
         let kind_slug = match kind {
             ModuleKind::Sheet => "sheet",
             ModuleKind::Deck => "deck",
             ModuleKind::Word => "word",
             ModuleKind::Pdf => "pdf",
         };
-        let dir = self
-            .data_dir
-            .as_ref()?
-            .join("recovery")
-            .join(kind_slug)
-            .join(format!("tab-{}", id.0));
+        Some(self.data_dir.as_ref()?.join("recovery").join(kind_slug))
+    }
+
+    /// Thư mục recovery riêng cho một tab sắp tạo, tạo sẵn trên đĩa. `None` khi host không có
+    /// `data_dir` hoặc tạo thư mục thất bại.
+    fn prepare_recovery_dir(&self, kind: ModuleKind, id: TabId) -> Option<PathBuf> {
+        let dir = self.recovery_root(kind)?.join(recovery::unique_name(id.0));
         std::fs::create_dir_all(&dir).ok()?;
         Some(dir)
+    }
+
+    /// Mở một tab trống cho mỗi bản khôi phục còn sót của lần chạy trước. Trả về số tab đã mở.
+    /// Loại chưa có blank creator hoặc mở lỗi thì giữ nguyên dữ liệu trên đĩa.
+    pub fn open_recovery_tabs(&mut self, ctx: &egui::Context) -> usize {
+        let mut opened = 0;
+        for kind in [
+            ModuleKind::Word,
+            ModuleKind::Pdf,
+            ModuleKind::Deck,
+            ModuleKind::Sheet,
+        ] {
+            let Some(root) = self.recovery_root(kind) else {
+                continue;
+            };
+            if !self.blank_creators.contains_key(&kind) {
+                continue;
+            }
+            for (dir, lock) in recovery::orphans(&root) {
+                let id = self.alloc_tab_id();
+                let Some(creator) = self.blank_creators.get(&kind) else {
+                    continue;
+                };
+                let Ok(module) = creator(ctx, Some(&dir)) else {
+                    continue;
+                };
+                self.open_tab_with_id(id, module, None);
+                if let Some(tab) = self.tabs.last_mut() {
+                    tab.recovery_dir = Some(dir);
+                    tab.recovery_lock = Some(lock);
+                    tab.recovery_adopted = true;
+                    opened += 1;
+                }
+            }
+        }
+        if opened > 0 {
+            self.notice = Some(
+                "Có bản chưa lưu từ lần trước. Word và PowerPoint: mở File › Recover trong tab vừa tạo."
+                    .to_string(),
+            );
+        }
+        opened
     }
 
     /// Tạo tài liệu trống mới theo `ModuleKind` đã đăng ký.

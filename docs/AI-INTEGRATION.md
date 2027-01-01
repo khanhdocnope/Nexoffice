@@ -109,3 +109,5 @@ trên cửa sổ đang mở, undo khôi phục đúng, nhật ký kiểm duyệt
 - [~] Giai đoạn 1: pipe hai chiều + `host.active_document`/`host.read_active` đã nối xong; `active_outline`/`search_active` (tìm theo đoạn, không đọc hết) đã chạy cho **Word**. Còn thiếu text hint + outline + search cho Sheet/Deck/PDF (API đọc giá trị ô/text shape/text layer của từng upstream chưa có đường ngắn sạch từ adapter; có thể cần accessor nhỏ qua patch upstream).
 - [ ] Giai đoạn 2: `host.apply_edit` trên tài liệu đang mở.
 - [ ] Giai đoạn 3: panel chat nhúng (chờ quyết định nới rule outbound).
+
+- [~] Giai đoạn 3 (làm trước theo quyết định của chủ dự án): panel hỏi đáp chỉ đọc trong GUI, đọc được Word. Chưa có: sửa tài liệu, streaming, Sheet/Deck/PDF.

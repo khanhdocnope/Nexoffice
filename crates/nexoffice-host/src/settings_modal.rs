@@ -27,6 +27,7 @@ pub(crate) enum SettingsTab {
     Home,
     Windows,
     Tools,
+    Ai,
     About,
 }
 
@@ -34,7 +35,7 @@ impl SettingsTab {
     fn group_vi_en(self) -> (&'static str, &'static str) {
         match self {
             Self::General | Self::Appearance | Self::Home => ("CÁ NHÂN HÓA", "PERSONALIZE"),
-            Self::Windows | Self::Tools | Self::About => ("HỆ THỐNG", "SYSTEM"),
+            Self::Windows | Self::Tools | Self::Ai | Self::About => ("HỆ THỐNG", "SYSTEM"),
         }
     }
 
@@ -50,6 +51,8 @@ impl SettingsTab {
             (Self::Windows, true) => "Files & Windows",
             (Self::Tools, false) => "OCR & Công cụ",
             (Self::Tools, true) => "OCR & Tools",
+            (Self::Ai, false) => "Trợ lý AI",
+            (Self::Ai, true) => "AI assistant",
             (Self::About, false) => "Giới thiệu",
             (Self::About, true) => "About",
         }
@@ -64,6 +67,7 @@ impl SettingsTab {
             Self::Home => "trang chu home gan day recent folder thu muc luoi danh sach grid list",
             Self::Windows => "windows explorer open with mo bang lien ket du lieu data folder",
             Self::Tools => "ocr pdf mo hinh model download offline",
+            Self::Ai => "ai api key model provider nha cung cap gemini google openai",
             Self::About => "gioi thieu about version phim tat shortcuts nexoffice",
         }
     }
@@ -210,6 +214,7 @@ pub(crate) fn show_settings_modal(
     ctx: &egui::Context,
     state: &mut SettingsModalState,
     info: SettingsContext<'_>,
+    ai: &mut crate::ai::AiPanel,
 ) -> SettingsActions {
     let mut actions = SettingsActions::default();
     if !state.open {
@@ -320,6 +325,7 @@ pub(crate) fn show_settings_modal(
                         SettingsTab::Home,
                         SettingsTab::Windows,
                         SettingsTab::Tools,
+                        SettingsTab::Ai,
                         SettingsTab::About,
                     ];
                     let mut last_group = "";
@@ -475,6 +481,13 @@ pub(crate) fn show_settings_modal(
                                 "Manage PDF text recognition models (offline by default).",
                             ),
                         ),
+                        SettingsTab::Ai => (
+                            txt("Trợ lý AI", "AI assistant"),
+                            txt(
+                                "Nội dung tài liệu được gửi tới nhà cung cấp bạn chọn khi bạn hỏi AI.",
+                                "Document content is sent to your chosen provider when you ask the AI.",
+                            ),
+                        ),
                         SettingsTab::About => (
                             txt("Giới thiệu", "About"),
                             txt(
@@ -540,6 +553,9 @@ pub(crate) fn show_settings_modal(
                                     state.ocr_status.as_ref(),
                                     &mut actions,
                                 );
+                            }
+                            SettingsTab::Ai => {
+                                setting_card(ui, &pal, |ui| ai.settings_ui(ui, info.data_dir, is_en));
                             }
                             SettingsTab::About => {
                                 render_about_tab(ui, &pal, is_en);
@@ -1583,6 +1599,12 @@ fn paint_nav_svg_icon(
                 egui::StrokeKind::Middle,
             );
             painter.line_segment([to_pt(8.0, 12.0), to_pt(16.0, 12.0)], stroke);
+        }
+        SettingsTab::Ai => {
+            painter.circle_stroke(to_pt(12.0, 12.0), px(4.0), stroke);
+            for (x, y) in [(12.0_f32, 3.0_f32), (21.0, 12.0), (12.0, 21.0), (3.0, 12.0)] {
+                painter.circle_filled(to_pt(x, y), px(1.5), color);
+            }
         }
         SettingsTab::About => {
             painter.circle_stroke(to_pt(12.0, 12.0), px(9.0), stroke);
