@@ -309,6 +309,7 @@ pub struct HostSettings {
     pub home_start: HomeStart,
     pub home_view: HomeViewPref,
     pub show_file_path: bool,
+    pub mcp_op_log: bool,
 }
 
 impl Default for HostSettings {
@@ -323,6 +324,7 @@ impl Default for HostSettings {
             home_start: HomeStart::Recent,
             home_view: HomeViewPref::Grid,
             show_file_path: false,
+            mcp_op_log: true,
         }
     }
 }
@@ -520,6 +522,11 @@ pub fn encode_settings_json(settings: &HostSettings) -> String {
             "false"
         }
     );
+    let _ = write!(
+        out,
+        ",\n  \"mcp_op_log\": {}",
+        if settings.mcp_op_log { "true" } else { "false" }
+    );
     out.push_str("\n}\n");
     out
 }
@@ -635,6 +642,9 @@ pub fn parse_settings_json(input: &str) -> Option<HostSettings> {
             }
             "show_file_path" => {
                 settings.show_file_path = parser.parse_bool()?;
+            }
+            "mcp_op_log" => {
+                settings.mcp_op_log = parser.parse_bool()?;
             }
             _ => parser.skip_value()?,
         }

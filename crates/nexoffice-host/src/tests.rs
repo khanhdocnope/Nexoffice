@@ -147,6 +147,7 @@ fn extended_settings_roundtrip_and_legacy_compat() {
         home_start: HomeStart::FirstFolder,
         home_view: HomeViewPref::List,
         show_file_path: true,
+        mcp_op_log: false,
     };
     let encoded = persistence::encode_settings_json(&custom);
     assert_eq!(persistence::parse_settings_json(&encoded), Some(custom));

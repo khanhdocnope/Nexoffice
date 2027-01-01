@@ -30,6 +30,10 @@ pub struct McpConfig {
     pub read_root: PathBuf,
     pub write_root: PathBuf,
     pub pipe_name: String,
+    /// `--op-log <FILE>`: ghi nhật ký thao tác vào đúng file này (không truyền thì theo mặc định bên dưới).
+    pub op_log: Option<PathBuf>,
+    /// `--no-op-log`: tắt ghi nhật ký bất kể mọi mặc định và settings.
+    pub op_log_off: bool,
 }
 
 /// Phân tích tham số sau `nexoffice-cli mcp ...`; bắt buộc có đủ read root & write root.
@@ -41,6 +45,8 @@ where
     let mut read_root: Option<PathBuf> = None;
     let mut write_root: Option<PathBuf> = None;
     let mut pipe_name: Option<String> = None;
+    let mut op_log: Option<PathBuf> = None;
+    let mut op_log_off = false;
     let mut iter = args.into_iter().map(|s| s.as_ref().to_string());
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -55,6 +61,15 @@ where
                     .next()
                     .ok_or_else(|| "Thiếu đường dẫn sau `--automation-write-root`".to_string())?;
                 write_root = Some(PathBuf::from(value));
+            }
+            "--op-log" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "Thiếu đường dẫn sau `--op-log`".to_string())?;
+                op_log = Some(PathBuf::from(value));
+            }
+            "--no-op-log" => {
+                op_log_off = true;
             }
             "--pipe" => {
                 let value = iter
@@ -71,6 +86,9 @@ where
                 write_root = Some(PathBuf::from(
                     other.trim_start_matches("--automation-write-root="),
                 ));
+            }
+            other if other.starts_with("--op-log=") => {
+                op_log = Some(PathBuf::from(other.trim_start_matches("--op-log=")));
             }
             other if other.starts_with("--pipe=") => {
                 pipe_name = Some(other.trim_start_matches("--pipe=").to_string());
@@ -89,6 +107,8 @@ where
         read_root,
         write_root,
         pipe_name: pipe_name.unwrap_or_else(pipe::default_pipe_name),
+        op_log,
+        op_log_off,
     })
 }
 
@@ -102,6 +122,7 @@ pub struct UnifiedMcpServer {
     read_root: PathBuf,
     write_root: PathBuf,
     pipe_name: String,
+    op_log: Option<PathBuf>,
 }
 
 impl UnifiedMcpServer {
@@ -127,6 +148,8 @@ impl UnifiedMcpServer {
         let deck = deckcraft_mcp::Headless::with_document().with_automation_roots(deck_roots);
         let pdf = PdfAutomation::new().with_automation_roots(Some(Arc::clone(&guard_roots)));
 
+        let op_log = resolve_op_log(&config);
+
         Ok(Self {
             sheet,
             word,
@@ -136,6 +159,7 @@ impl UnifiedMcpServer {
             read_root: config.read_root,
             write_root: config.write_root,
             pipe_name: config.pipe_name,
+            op_log,
         })
     }
 
@@ -274,6 +298,12 @@ impl UnifiedMcpServer {
     }
 
     pub fn call_tool(&mut self, name: &str, args: &Value) -> Value {
+        let result = self.call_tool_inner(name, args);
+        self.append_op_log(name, args, &result);
+        result
+    }
+
+    fn call_tool_inner(&mut self, name: &str, args: &Value) -> Value {
         if let Err(reason) = self.enforce_tool_roots(name, args) {
             return error_result(reason);
         }
@@ -316,6 +346,53 @@ impl UnifiedMcpServer {
             _ => error_result(format!(
                 "Unknown tool `{name}`: use prefix `sheet.`, `deck.`, `word.`, `pdf.`, or `host.`"
             )),
+        }
+    }
+
+    /// Ghi một dòng nhật ký JSONL cho mỗi tool call (chỉ khi nhật ký bật): thời gian,
+    /// tên tool, các đường dẫn liên quan và kết quả ok/err rút gọn. Không ghi nội dung
+    /// tài liệu; lỗi ghi bị bỏ qua để không phá tool call.
+    fn append_op_log(&self, name: &str, args: &Value, result: &Value) {
+        let Some(path) = &self.op_log else { return };
+        let mut paths: Vec<&str> = Vec::new();
+        if let Some(obj) = args.as_object() {
+            for key in [
+                "path",
+                "output",
+                "destination",
+                "target",
+                "file",
+                "pdf",
+                "folder",
+                "source",
+                "src",
+            ] {
+                if let Some(p) = obj.get(key).and_then(Value::as_str) {
+                    paths.push(p);
+                }
+            }
+            for key in ["files", "paths"] {
+                if let Some(arr) = obj.get(key).and_then(Value::as_array) {
+                    for item in arr {
+                        if let Some(p) = item.as_str() {
+                            paths.push(p);
+                        }
+                    }
+                }
+            }
+        }
+        let ok = result.get("isError").and_then(Value::as_bool) != Some(true);
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let line = json!({ "ts": ts, "tool": name, "ok": ok, "paths": paths });
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(file, "{line}");
         }
     }
 
@@ -387,6 +464,53 @@ fn pdf_tool_json(t: &PdfToolDef) -> Value {
             "openWorldHint": false
         }
     })
+}
+
+/// Quyết định vị trí nhật ký: cờ `--no-op-log` tắt hẳn; `--op-log` thắng; ngược lại tôn trọng
+/// công tắc `mcp_op_log` trong settings.json của GUI (nếu tắt thì không ghi); cuối cùng mặc
+/// định ghi vào `<write_root>/nexoffice-mcp-log.jsonl`.
+fn resolve_op_log(config: &McpConfig) -> Option<PathBuf> {
+    if config.op_log_off {
+        return None;
+    }
+    if let Some(path) = &config.op_log {
+        return Some(path.clone());
+    }
+    if settings_disable_op_log() {
+        return None;
+    }
+    Some(config.write_root.join("nexoffice-mcp-log.jsonl"))
+}
+
+/// `true` khi settings.json của GUI đặt `mcp_op_log` là `false` (đọc tối thiểu bằng serde_json).
+fn settings_disable_op_log() -> bool {
+    let Some(dir) = log_data_dir() else {
+        return false;
+    };
+    let Ok(text) = std::fs::read_to_string(dir.join("settings.json")) else {
+        return false;
+    };
+    serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|v| v.get("mcp_op_log").and_then(Value::as_bool))
+        == Some(false)
+}
+
+// shortcut: tự suy thư mục dữ liệu thay vì dùng `nexoffice_host::default_data_dir`
+// (CLI không phụ thuộc crate host); nâng cấp khi CLI cần thêm dữ liệu dùng chung.
+fn log_data_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .or_else(|| std::env::var_os("APPDATA"))
+            .map(|base| PathBuf::from(base).join("NexOffice"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::env::var_os("XDG_DATA_HOME")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(|base| PathBuf::from(base).join("nexoffice"))
+    }
 }
 
 fn pdf_call_result(content: Vec<PdfContent>) -> Value {
@@ -501,6 +625,8 @@ mod tests {
             read_root: read_dir.clone(),
             write_root: write_dir.clone(),
             pipe_name: String::new(),
+            op_log: None,
+            op_log_off: true,
         })?;
 
         let list_reply = server

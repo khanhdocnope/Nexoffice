@@ -531,7 +531,15 @@ pub(crate) fn show_settings_modal(
                                 render_windows_tab(ui, &pal, state, &info, &mut actions);
                             }
                             SettingsTab::Tools => {
-                                render_tools_tab(ui, &pal, &info, state.ocr_status.as_ref(), &mut actions);
+                                render_tools_tab(
+                                    ui,
+                                    &pal,
+                                    &mut updated,
+                                    &mut changed,
+                                    &info,
+                                    state.ocr_status.as_ref(),
+                                    &mut actions,
+                                );
                             }
                             SettingsTab::About => {
                                 render_about_tab(ui, &pal, is_en);
@@ -1028,12 +1036,34 @@ fn render_windows_tab(
 fn render_tools_tab(
     ui: &mut egui::Ui,
     pal: &Palette,
+    settings: &mut HostSettings,
+    changed: &mut bool,
     info: &SettingsContext<'_>,
     ocr_status: Option<&Result<String, String>>,
     actions: &mut SettingsActions,
 ) {
     let is_en = info.is_en;
     let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
+
+    setting_card(ui, pal, |ui| {
+        setting_row(
+            ui,
+            pal,
+            txt("Nhật ký thao tác agent (MCP)", "Agent operation log (MCP)"),
+            txt(
+                "Ghi lại các lệnh agent đã chạy vào thư mục mặc định để kiểm duyệt. Tắt để không ghi thêm.",
+                "Record agent commands to the default folder for review. Turn off to stop appending.",
+            ),
+            |ui| {
+                let mut on = settings.mcp_op_log;
+                if toggle_switch(ui, pal, settings.ui_scale.factor(), &mut on).clicked() {
+                    settings.mcp_op_log = on;
+                    *changed = true;
+                }
+            },
+        );
+    });
+    ui.add_space(16.0);
 
     setting_card(ui, pal, |ui| {
         ui.label(
