@@ -437,6 +437,77 @@ impl NexDocumentModule for WordModule {
         }
     }
 
+    fn document_text_hint(&self) -> Option<String> {
+        let text = self
+            .app
+            .session
+            .doc
+            .plain_text(wordcraft_doc::StoryRef::Body);
+        if text.is_empty() {
+            None
+        } else {
+            Some(text.chars().take(8000).collect())
+        }
+    }
+
+    fn document_outline(&self) -> String {
+        let doc = &self.app.session.doc;
+        let mut lines = Vec::new();
+        for (idx, block) in doc.body.iter().enumerate() {
+            let Some(para) = block.as_para() else {
+                continue;
+            };
+            let text = para.plain_text();
+            let text = text.trim();
+            if text.is_empty() {
+                continue;
+            }
+            let preview: String = text.chars().take(100).collect();
+            lines.push(format!("P{idx}: {preview}"));
+            if lines.len() >= 60 {
+                break;
+            }
+        }
+        lines.join("\n")
+    }
+
+    fn search_active(&self, query: &str) -> String {
+        let needle: Vec<char> = query.trim().to_lowercase().chars().collect();
+        if needle.is_empty() {
+            return String::new();
+        }
+        let doc = &self.app.session.doc;
+        let mut hits = Vec::new();
+        let mut total = 0usize;
+        for (idx, block) in doc.body.iter().enumerate() {
+            let Some(para) = block.as_para() else {
+                continue;
+            };
+            let text = para.plain_text();
+            let lower: Vec<char> = text.chars().flat_map(|c| c.to_lowercase()).collect();
+            let Some(pos) = lower
+                .windows(needle.len())
+                .position(|w| w == needle.as_slice())
+            else {
+                continue;
+            };
+            let start = pos.saturating_sub(60);
+            let excerpt: String = text
+                .chars()
+                .skip(start)
+                .take(200)
+                .collect::<String>()
+                .replace(['\n', '\r', '\t'], " ");
+            let line = format!("P{idx}: {excerpt}");
+            total += line.chars().count();
+            hits.push(line);
+            if hits.len() >= 20 || total >= 8000 {
+                break;
+            }
+        }
+        hits.join("\n")
+    }
+
     fn save_pending(&self) -> bool {
         self.app.is_picking_file()
     }

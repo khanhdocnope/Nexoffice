@@ -20,8 +20,31 @@ pub enum Claim {
     Alone,
 }
 
+/// Một lệnh từ tiến trình thứ hai/CLI: mở tệp (một chiều) hoặc lệnh hai chiều cần GUI trả lời.
+pub enum Incoming {
+    Open(IncomingOpen),
+    Command(CommandRequest),
+}
+
+impl PartialEq for Incoming {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Incoming::Open(a), Incoming::Open(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+/// Lệnh hai chiều: GUI gửi dòng phản hồi đã mã hoá qua kênh trả lời.
+#[derive(Debug)]
+pub struct CommandRequest {
+    pub method: String,
+    pub param: Option<String>,
+    pub reply: mpsc::Sender<String>,
+}
+
 pub struct Server {
-    rx: mpsc::Receiver<IncomingOpen>,
+    rx: mpsc::Receiver<Incoming>,
     ctx: Arc<OnceLock<egui::Context>>,
 }
 
@@ -30,7 +53,7 @@ impl Server {
         let _ = self.ctx.set(ctx.clone());
     }
 
-    pub fn drain(&self) -> Vec<IncomingOpen> {
+    pub fn drain(&self) -> Vec<Incoming> {
         let mut out = Vec::new();
         while let Ok(msg) = self.rx.try_recv() {
             out.push(msg);
@@ -47,20 +70,27 @@ pub fn absolutize(paths: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Escape một trường cho giao thức dòng tab (dùng chung cho đường dẫn và văn bản tài liệu).
+fn escape_field(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Mã hóa danh sách đường dẫn thành thông điệp một dòng (escape `\\` và `\n`/`\r`).
 fn encode_message(paths: &[PathBuf]) -> String {
     let mut out = String::from("OPEN");
     for path in paths {
         out.push('\t');
-        for ch in path.to_string_lossy().chars() {
-            match ch {
-                '\\' => out.push_str("\\\\"),
-                '\t' => out.push_str("\\t"),
-                '\n' => out.push_str("\\n"),
-                '\r' => out.push_str("\\r"),
-                c => out.push(c),
-            }
-        }
+        out.push_str(&escape_field(&path.to_string_lossy()));
     }
     out.push('\n');
     out
@@ -98,6 +128,64 @@ fn decode_message(line: &str) -> Option<IncomingOpen> {
         }
     }
     Some(IncomingOpen { files, focus: true })
+}
+
+/// Giải mã dòng lệnh hai chiều `CMD\t<method>[\t<param đã escape>]`.
+fn decode_command(line: &str) -> Option<(String, Option<String>)> {
+    let trimmed = line.trim_end_matches(['\r', '\n']);
+    let rest = trimmed.strip_prefix("CMD\t")?;
+    let (method, param) = match rest.split_once('\t') {
+        Some((m, p)) => (m.trim(), Some(decode_field_text(p))),
+        None => (rest.trim(), None),
+    };
+    (!method.is_empty()).then(|| (method.to_string(), param))
+}
+
+/// Giải mã một trường đã escape theo giao thức dòng tab (mirror của `escape_field`).
+fn decode_field_text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.next() {
+                Some('t') => out.push('\t'),
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some(other) => out.push(other),
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Dòng phản hồi thành công cho lệnh `active_document`.
+pub fn encode_active_response(
+    kind: &str,
+    title: &str,
+    path: Option<&std::path::Path>,
+    dirty: bool,
+) -> String {
+    format!(
+        "OK\tactive\t{}\t{}\t{}\t{}\n",
+        kind,
+        escape_field(title),
+        path.map(|p| escape_field(&p.to_string_lossy()))
+            .unwrap_or_default(),
+        if dirty { 1 } else { 0 }
+    )
+}
+
+/// Dòng phản hồi thành công cho lệnh đọc văn bản (`read_active`).
+pub fn encode_text_response(text: &str) -> String {
+    format!("OK\ttext\t{}\n", escape_field(text))
+}
+
+/// Dòng phản hồi lỗi chung cho lệnh hai chiều.
+pub fn encode_error_response(msg: &str) -> String {
+    format!("ERR\t{}\n", escape_field(msg))
 }
 
 #[cfg(target_os = "windows")]
@@ -497,14 +585,30 @@ mod win_pipe {
                                     std::thread::sleep(Duration::from_millis(50));
                                     continue;
                                 }
-                                if let Some(line) = read_pipe_line(pipe.0)
-                                    && let Some(msg) = decode_message(&line)
-                                {
-                                    let _ = tx.send(msg);
-                                    if let Some(egui_ctx) = ctx_clone.get() {
-                                        egui_ctx.request_repaint();
+                                if let Some(line) = read_pipe_line(pipe.0) {
+                                    if let Some(msg) = decode_message(&line) {
+                                        let _ = tx.send(Incoming::Open(msg));
+                                        if let Some(egui_ctx) = ctx_clone.get() {
+                                            egui_ctx.request_repaint();
+                                        }
+                                        write_pipe_all(pipe.0, b"ok\n");
+                                    } else if let Some((method, param)) = decode_command(&line) {
+                                        let (reply_tx, reply_rx) = mpsc::channel();
+                                        let _ = tx.send(Incoming::Command(CommandRequest {
+                                            method,
+                                            param,
+                                            reply: reply_tx,
+                                        }));
+                                        if let Some(egui_ctx) = ctx_clone.get() {
+                                            egui_ctx.request_repaint();
+                                        }
+                                        let response = reply_rx
+                                            .recv_timeout(Duration::from_secs(10))
+                                            .unwrap_or_else(|_| {
+                                                encode_error_response("gui_timeout")
+                                            });
+                                        write_pipe_all(pipe.0, response.as_bytes());
                                     }
-                                    write_pipe_all(pipe.0, b"ok\n");
                                 }
                                 // SAFETY: Ngắt kết nối client hiện tại để đón client tiếp theo.
                                 #[allow(unsafe_code)]
@@ -593,10 +697,10 @@ mod tests {
         let received = server.drain();
         assert_eq!(
             received,
-            vec![IncomingOpen {
+            vec![Incoming::Open(IncomingOpen {
                 files: sent,
                 focus: true,
-            }]
+            })]
         );
     }
 }

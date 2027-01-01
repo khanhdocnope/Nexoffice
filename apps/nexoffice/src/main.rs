@@ -254,9 +254,65 @@ impl eframe::App for NexOfficeApp {
             let messages = server.drain();
             let mut should_focus = false;
             for msg in messages {
-                should_focus |= msg.focus || !msg.files.is_empty();
-                for path in msg.files {
-                    self.host.open_path_or_notice(ctx, &path);
+                match msg {
+                    single_instance::Incoming::Open(msg) => {
+                        should_focus |= msg.focus || !msg.files.is_empty();
+                        for path in msg.files {
+                            self.host.open_path_or_notice(ctx, &path);
+                        }
+                    }
+                    single_instance::Incoming::Command(cmd) => {
+                        let single_instance::CommandRequest {
+                            method,
+                            param,
+                            reply,
+                        } = cmd;
+                        let line = match method.as_str() {
+                            "active_document" => match self.host.active_document_info() {
+                                Some(info) => single_instance::encode_active_response(
+                                    match info.kind {
+                                        nexoffice_host::ModuleKind::Word => "word",
+                                        nexoffice_host::ModuleKind::Sheet => "sheet",
+                                        nexoffice_host::ModuleKind::Deck => "deck",
+                                        nexoffice_host::ModuleKind::Pdf => "pdf",
+                                    },
+                                    &info.title,
+                                    info.path.as_deref(),
+                                    info.dirty,
+                                ),
+                                None => {
+                                    single_instance::encode_error_response("no_active_document")
+                                }
+                            },
+                            "read_active" => match self.host.read_active_text() {
+                                Some(text) => single_instance::encode_text_response(&text),
+                                None => single_instance::encode_error_response("no_active_text"),
+                            },
+                            "active_outline" => {
+                                let text = self.host.active_outline();
+                                if text.is_empty() {
+                                    single_instance::encode_error_response("no_outline")
+                                } else {
+                                    single_instance::encode_text_response(&text)
+                                }
+                            }
+                            "search_active" => {
+                                let query = param.unwrap_or_default();
+                                if query.trim().is_empty() {
+                                    single_instance::encode_error_response("invalid_query")
+                                } else {
+                                    let text = self.host.search_active_text(&query);
+                                    if text.is_empty() {
+                                        single_instance::encode_error_response("no_match")
+                                    } else {
+                                        single_instance::encode_text_response(&text)
+                                    }
+                                }
+                            }
+                            _ => single_instance::encode_error_response("unknown_method"),
+                        };
+                        let _ = reply.send(line);
+                    }
                 }
             }
             if should_focus {

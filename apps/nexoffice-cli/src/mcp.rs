@@ -294,6 +294,39 @@ impl UnifiedMcpServer {
             },
             "annotations": { "title": "Open in running NexOffice window", "readOnlyHint": true, "openWorldHint": false }
         }));
+        out.push(json!({
+            "name": "host.active_document",
+            "title": "Active document in running NexOffice window",
+            "description": "Report the document currently open in running NexOffice.exe (kind, title, path, dirty) via local Named Pipe.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+            "annotations": { "title": "Active document in running NexOffice window", "readOnlyHint": true, "openWorldHint": false }
+        }));
+        out.push(json!({
+            "name": "host.read_active",
+            "title": "Read text of the open document",
+            "description": "Return a bounded text hint of the document currently open in running NexOffice.exe (word body, sheet selection, deck slide, or pdf page text when supported).",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+            "annotations": { "title": "Read text of the open document", "readOnlyHint": true, "openWorldHint": false }
+        }));
+        out.push(json!({
+            "name": "host.active_outline",
+            "title": "Outline of the open document",
+            "description": "Return a bounded structural outline of the document currently open in running NexOffice.exe (paragraph previews, sheet names, slide titles, or page count when supported).",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+            "annotations": { "title": "Outline of the open document", "readOnlyHint": true, "openWorldHint": false }
+        }));
+        out.push(json!({
+            "name": "host.search_active",
+            "title": "Search inside the open document",
+            "description": "Search the document currently open in running NexOffice.exe by keyword; returns bounded hits with locations and short excerpts.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "query": { "type": "string", "description": "Keyword or phrase to find" } },
+                "required": ["query"],
+                "additionalProperties": false
+            },
+            "annotations": { "title": "Search inside the open document", "readOnlyHint": true, "openWorldHint": false }
+        }));
         out
     }
 
@@ -340,6 +373,47 @@ impl UnifiedMcpServer {
                     .unwrap_or_else(|_| PathBuf::from(path_str));
                 match pipe::send_open_to_pipe(&self.pipe_name, std::slice::from_ref(&abs)) {
                     Ok(()) => text_json_result(&json!({ "opened": abs.to_string_lossy() })),
+                    Err(e) => error_result(e),
+                }
+            }
+            "host.active_document" => {
+                match pipe::call_host_command(&self.pipe_name, "active_document") {
+                    Ok(pipe::HostReply::Active {
+                        kind,
+                        title,
+                        path,
+                        dirty,
+                    }) => text_json_result(&json!({
+                        "kind": kind,
+                        "title": title,
+                        "path": path.map(|p| p.to_string_lossy().into_owned()),
+                        "dirty": dirty,
+                    })),
+                    Ok(_) => error_result("Unexpected reply from NexOffice window".to_string()),
+                    Err(e) => error_result(e),
+                }
+            }
+            "host.read_active" => match pipe::call_host_command(&self.pipe_name, "read_active") {
+                Ok(pipe::HostReply::Text(text)) => text_json_result(&json!({ "text": text })),
+                Ok(_) => error_result("Unexpected reply from NexOffice window".to_string()),
+                Err(e) => error_result(e),
+            },
+            "host.active_outline" => {
+                match pipe::call_host_command(&self.pipe_name, "active_outline") {
+                    Ok(pipe::HostReply::Text(text)) => {
+                        text_json_result(&json!({ "outline": text }))
+                    }
+                    Ok(_) => error_result("Unexpected reply from NexOffice window".to_string()),
+                    Err(e) => error_result(e),
+                }
+            }
+            "host.search_active" => {
+                let Some(query) = args.get("query").and_then(Value::as_str) else {
+                    return error_result("host.search_active requires string `query`".to_string());
+                };
+                match pipe::call_host_command_param(&self.pipe_name, "search_active", query) {
+                    Ok(pipe::HostReply::Text(text)) => text_json_result(&json!({ "hits": text })),
+                    Ok(_) => error_result("Unexpected reply from NexOffice window".to_string()),
                     Err(e) => error_result(e),
                 }
             }

@@ -173,6 +173,21 @@ pub trait NexDocumentModule {
     fn export_pdf(&mut self, _ctx: &egui::Context, _path: &Path) -> SaveOutcome {
         SaveOutcome::Failed("Module này chưa hỗ trợ xuất PDF từ host".to_string())
     }
+    /// Gợi ý văn bản rút gọn của tài liệu đang mở để agent ngoài đọc ngữ cảnh
+    /// (adapter tự giới hạn độ dài). Mặc định: không hỗ trợ.
+    fn document_text_hint(&self) -> Option<String> {
+        None
+    }
+    /// Phác thảo cấu trúc tài liệu đang mở (tiêu đề đầu mục/đoạn đầu/slide đầu/trang) để agent
+    /// định hướng trước khi đọc sâu. Mặc định: rỗng (chưa hỗ trợ).
+    fn document_outline(&self) -> String {
+        String::new()
+    }
+    /// Tìm theo từ khóa trong nội dung có cấu trúc của tài liệu đang mở; trả về các dòng kết
+    /// quả đã giới hạn (vị trí + trích đoạn). Mặc định: rỗng (chưa hỗ trợ hoặc không có hit).
+    fn search_active(&self, _query: &str) -> String {
+        String::new()
+    }
     /// Module còn hộp thoại chọn tệp (Save As) đang mở hay chưa trả lời.
     fn save_pending(&self) -> bool {
         false
@@ -203,6 +218,15 @@ pub trait NexDocumentModule {
             CloseDecision::Allow
         }
     }
+}
+
+/// Thông tin tài liệu đang mở để agent ngoài truy vấn qua pipe (`host.active_document`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveDocumentInfo {
+    pub kind: ModuleKind,
+    pub title: String,
+    pub path: Option<PathBuf>,
+    pub dirty: bool,
 }
 
 pub struct TabEntry {
@@ -592,6 +616,41 @@ impl NexHostState {
 
     pub fn settings(&self) -> &HostSettings {
         &self.settings
+    }
+
+    /// Thông tin tài liệu của tab đang hoạt động (cho agent ngoài qua pipe), nếu có tab.
+    pub fn active_document_info(&self) -> Option<ActiveDocumentInfo> {
+        let tab = self.tabs.get(self.active_index)?;
+        Some(ActiveDocumentInfo {
+            kind: tab.module.kind(),
+            title: tab.module.title().to_string(),
+            path: tab.module.file_path().map(|p| p.to_path_buf()),
+            dirty: tab.module.is_dirty(),
+        })
+    }
+
+    /// Văn bản rút gọn của tài liệu đang hoạt động (cho agent ngoài qua pipe), nếu module hỗ trợ.
+    pub fn read_active_text(&self) -> Option<String> {
+        self.tabs
+            .get(self.active_index)?
+            .module
+            .document_text_hint()
+    }
+
+    /// Phác thảo cấu trúc của tài liệu đang hoạt động (cho agent ngoài qua pipe).
+    pub fn active_outline(&self) -> String {
+        self.tabs
+            .get(self.active_index)
+            .map(|t| t.module.document_outline())
+            .unwrap_or_default()
+    }
+
+    /// Tìm theo từ khóa trong tài liệu đang hoạt động; trả về các dòng kết quả đã giới hạn.
+    pub fn search_active_text(&self, query: &str) -> String {
+        self.tabs
+            .get(self.active_index)
+            .map(|t| t.module.search_active(query))
+            .unwrap_or_default()
     }
 
     /// Bật/đổi thư mục lưu trữ JSON (`recent_files.json`, `session.json`, `settings.json`, `folders.txt`) và nạp cấu hình.
