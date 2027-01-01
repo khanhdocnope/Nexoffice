@@ -1,67 +1,69 @@
 ---
 name: nexoffice-mcp
-description: Điều khiển NexOffice bằng MCP — đọc/tìm nội dung tài liệu đang mở trong GUI và kiểm tra nhật ký thao tác agent. Dùng khi cần agent đọc bảng Excel, đoạn văn Word, slide PowerPoint hoặc trang PDF trong cửa sổ NexOffice đang chạy.
+description: Control NexOffice via MCP — read and search the document currently open in the GUI and audit agent operations from the operation log. Use when an agent needs to read a spreadsheet, word paragraph, slide, or PDF page inside a running NexOffice window.
 ---
 
 # NexOffice MCP
 
-`nexoffice-cli mcp` là MCP server stdio hợp nhất cho NexOffice: engine headless đủ 4 app
-với tiền tố `sheet.*` / `deck.*` / `word.*` / `pdf.*`, cộng các tool `host.*` thao tác với
-cửa sổ GUI đang chạy qua Named Pipe cục bộ (không kết nối mạng).
+`nexoffice-cli mcp` is the unified stdio MCP server for NexOffice: headless engines for all
+four apps under the `sheet.*` / `deck.*` / `word.*` / `pdf.*` prefixes, plus `host.*` tools
+that operate on the running GUI window over a local Named Pipe (no network connections).
 
-## Khởi chạy
+## Starting the server
 
 ```
 nexoffice-cli mcp --automation-read-root <DIR> --automation-write-root <DIR> [--pipe <NAME>] [--op-log <FILE> | --no-op-log]
 ```
 
-- `--automation-read-root` và `--automation-write-root` là **bắt buộc**: mọi đường dẫn
-  đọc/ghi ngoài hai thư mục này đều bị từ chối ở cổng chung lẫn từng engine.
-- `--op-log <FILE>`: ghi nhật ký vào đúng file này. `--no-op-log`: tắt ghi nhật ký.
-  Không truyền cờ nào: tôn trọng công tắc "Nhật ký thao tác agent (MCP)" trong
-  Settings → Tools của GUI; mặc định ghi vào `<write-root>/nexoffice-mcp-log.jsonl`.
+- `--automation-read-root` and `--automation-write-root` are **required**: every read/write
+  path outside these two roots is rejected at the shared gate and again inside each engine.
+- `--op-log <FILE>`: write the operation log to that exact file. `--no-op-log`: disable
+  logging. With neither flag, the GUI setting "Agent operation log (MCP)"
+  (Settings → Tools) decides; the default log file is
+  `<write-root>/nexoffice-mcp-log.jsonl`.
 
-## Nguyên tắc làm việc
+## Working principles
 
-1. **Khám phá trước:** luôn gọi `tools/list` để biết toàn bộ tool hiện có thay vì đoán tên.
-   Tool của engine upstream có thể đổi theo phiên bản ghim trong `docs/PINS.md`.
-2. **Đọc theo cấu trúc, không nạp toàn văn:** tài liệu dài không bao giờ đưa nguyên vào
-   ngữ cảnh. Đi theo thứ tự: `host.active_outline` (định hướng) → `host.search_active`
-   (tìm theo từ khóa, trả trích đoạn ngắn kèm vị trí) → chỉ đọc đoạn trúng. `host.read_active`
-   là phương án cuối (đầu tài liệu, tối đa 8.000 ký tự).
-3. **Mọi thao tác đều có nhật ký:** mỗi tool call ghi một dòng JSONL gồm `ts`, `tool`,
-   `ok` và các đường dẫn liên quan — không chứa nội dung tài liệu. Nghi ngờ lệnh nào đã
-   chạy thì đối chiếu nhật ký trước khi kết luận.
-4. **Không ghi ngoài roots:** nếu cần đọc/ghi path ngoài hai root đã khai báo lúc khởi chạy,
-   dừng lại và báo người dùng — đừng vòng qua bằng đường dẫn tương đối hay symlink.
+1. **Discover first:** always call `tools/list` to learn the available tools instead of
+   guessing names. Upstream engine tool names can change when dependencies are repinned
+   (see `docs/PINS.md`).
+2. **Read by structure, never load whole documents:** for long documents, follow
+   `host.active_outline` (orient) → `host.search_active` (keyword hits with short excerpts)
+   → read only the matching section. `host.read_active` is the last resort (document head,
+   capped at 8,000 characters). Context cost scales with hits, not document size.
+3. **Every operation is logged:** each tool call appends one JSONL record with `ts`, `tool`,
+   `ok`, and the involved paths — never document content. Check the log to audit what ran.
+4. **Stay inside the roots:** if a needed path is outside the two startup roots, stop and
+   report it — never bypass the guard with relative paths or symlinks.
 
-## Tool `host.*` (thao tác với cửa sổ GUI đang chạy)
+## `host.*` tools (running GUI window)
 
-| Tool | Tham số | Trả về |
+| Tool | Parameters | Returns |
 |---|---|---|
-| `host.roots` | — | `read_root`, `write_root`, `pipe` hiện tại |
-| `host.open_in_app` | `path` (trong read root) | Mở file vào cửa sổ NexOffice đang chạy |
-| `host.active_document` | — | `kind`, `title`, `path`, `dirty` của tab đang hoạt động |
-| `host.read_active` | — | Text rút gọn của tài liệu đang mở (đã giới hạn độ dài) |
-| `host.active_outline` | — | Phác thảo cấu trúc (đoạn văn đầu/slide/trang) |
-| `host.search_active` | `query` | Các hit gồm vị trí + trích đoạn ngắn quanh từ khóa |
+| `host.roots` | — | Current `read_root`, `write_root`, `pipe` |
+| `host.open_in_app` | `path` (inside read root) | Opens the file in the running NexOffice window |
+| `host.active_document` | — | `kind`, `title`, `path`, `dirty` of the active tab |
+| `host.read_active` | — | Bounded text hint of the open document |
+| `host.active_outline` | — | Structural outline (paragraph previews, sheet names, slide titles, page count when supported) |
+| `host.search_active` | `query` | Bounded hits with locations and short excerpts |
 
-Lưu ý mức hỗ trợ hiện tại: `read_active`/`active_outline`/`search_active` mới chạy cho
-**Word** (tìm theo đoạn văn thân bài). Module khác trả lỗi `no_active_text` /
-`no_outline` / `no_match` — khi gặp các lỗi này, chuyển sang tool headless theo tiền tố
-tương ứng (`word.*`, `sheet.*`, `deck.*`, `pdf.*` sau khi `tools/list`) thay vì lặp lại
-cùng lệnh. GUI chưa chạy sẽ trả lỗi kết nối pipe rõ ràng; khi đó chỉ dùng đường headless.
+Current support: `read_active` / `active_outline` / `search_active` are implemented for
+**Word** only (search over body paragraphs). Other modules return `no_active_text` /
+`no_outline` / `no_match` errors — when that happens, fall back to the headless engine
+tools (`word.*`, `sheet.*`, `deck.*`, `pdf.*` after `tools/list`) instead of repeating
+the same call. If the GUI is not running, host tools fail with a clear pipe connection
+error; use the headless path only.
 
-## Kiểm tra nhật ký
+## Checking the log
 
-Đọc file nhật ký (mặc định `<write-root>/nexoffice-mcp-log.jsonl`, hoặc đường dẫn đã truyền
-cho `--op-log`) để xác nhận agent đã chạy những lệnh nào, trên file nào, thành công hay lỗi.
-Một dòng là một JSON object: `{"ts": <unix giây>, "tool": "<tên>", "ok": true|false,
-"paths": ["…"]}`.
+Read the log file (default `<write-root>/nexoffice-mcp-log.jsonl`, or the path passed to
+`--op-log`) to confirm which commands ran, on which files, and whether they succeeded.
+One line is one JSON object:
+`{"ts": <unix seconds>, "tool": "<name>", "ok": true|false, "paths": ["…"]}`.
 
-## Giới hạn đã biết
+## Known limitations
 
-- Chưa có lệnh sửa trực tiếp trên tài liệu đang mở trong GUI (giai đoạn 2 của
-  `docs/AI-INTEGRATION.md`); sửa tài liệu hiện qua tool headless của từng engine.
-- Text trả về từ GUI bị giới hạn độ dài; tìm kiếm theo từ khóa là cách chính để xử lý
-  tài liệu dài.
+- No direct editing of the open GUI document yet (phase 2 of `docs/AI-INTEGRATION.md`);
+  edits currently go through each engine's headless tools.
+- Text returned from the GUI is length-bounded; keyword search is the primary way to
+  handle long documents.
