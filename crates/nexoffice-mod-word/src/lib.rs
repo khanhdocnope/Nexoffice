@@ -427,6 +427,16 @@ impl NexDocumentModule for WordModule {
         WordModule::save_as(self)
     }
 
+    fn export_pdf(&mut self, _ctx: &egui::Context, path: &std::path::Path) -> SaveOutcome {
+        match self.app.run(
+            "file.exportPdf",
+            wordcraft_ui_egui::serde_json::json!({"path": path}),
+        ) {
+            Ok(_) => SaveOutcome::Saved,
+            Err(e) => SaveOutcome::Failed(e),
+        }
+    }
+
     fn save_pending(&self) -> bool {
         self.app.is_picking_file()
     }

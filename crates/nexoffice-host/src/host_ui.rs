@@ -678,6 +678,9 @@ impl NexHostState {
             .collect();
         let is_dark = ctx.global_style().visuals.dark_mode;
         let is_en = self.effective_language() == "en";
+        let can_export_pdf = self.tabs.get(self.active_index).is_some_and(|t| {
+            !matches!(t.module.kind(), ModuleKind::Pdf) && t.module.file_path().is_some()
+        });
         let action = command_palette::show(
             ctx,
             &mut self.command_palette,
@@ -688,6 +691,7 @@ impl NexHostState {
                 folders: &self.home.folders,
                 can_open_picker: self.picker.is_some(),
                 can_reopen_closed: !self.closed_tabs.is_empty(),
+                can_export_pdf,
                 is_dark,
                 is_en,
             },
@@ -725,6 +729,56 @@ impl NexHostState {
                 if let Err(e) = self.reopen_last_closed_tab(ctx) {
                     self.notice = Some(e);
                 }
+            }
+            command_palette::PaletteAction::ExportPdf => {
+                self.export_active_pdf(ctx);
+            }
+        }
+    }
+
+    fn export_active_pdf(&mut self, ctx: &egui::Context) {
+        let is_en = self.effective_language() == "en";
+        let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
+        let src = self
+            .tabs
+            .get(self.active_index)
+            .and_then(|t| t.module.file_path().map(|p| p.to_path_buf()));
+        let Some(src) = src else {
+            self.notice = Some(if self.tabs.is_empty() {
+                txt(
+                    "Chưa có tài liệu đang mở để xuất PDF.",
+                    "No open document to export.",
+                )
+                .to_string()
+            } else {
+                txt(
+                    "Hãy lưu tài liệu trước khi xuất PDF.",
+                    "Save the document before exporting to PDF.",
+                )
+                .to_string()
+            });
+            return;
+        };
+        let dest = src.with_extension("pdf");
+        let Some(tab) = self.tabs.get_mut(self.active_index) else {
+            return;
+        };
+        match tab.module.export_pdf(ctx, &dest) {
+            SaveOutcome::Saved => {
+                self.notice = Some(format!(
+                    "{}: {}",
+                    txt("Đã xuất PDF", "Exported PDF"),
+                    dest.display()
+                ));
+            }
+            SaveOutcome::Pending => {
+                self.notice = Some(txt("Đang xuất PDF...", "Exporting PDF...").to_string());
+            }
+            SaveOutcome::Failed(msg) => {
+                self.notice = Some(format!(
+                    "{}: {msg}",
+                    txt("Xuất PDF thất bại", "PDF export failed")
+                ));
             }
         }
     }

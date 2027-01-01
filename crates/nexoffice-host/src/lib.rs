@@ -168,6 +168,11 @@ pub trait NexDocumentModule {
             SaveOutcome::Failed("Module này chưa hỗ trợ Lưu thành...".to_string())
         }
     }
+    /// Xuất tài liệu hiện tại ra PDF tới `path` (một chạm từ host; đường dẫn do host suy từ
+    /// tệp hiện tại của tab). Mặc định: module chưa hỗ trợ.
+    fn export_pdf(&mut self, _ctx: &egui::Context, _path: &Path) -> SaveOutcome {
+        SaveOutcome::Failed("Module này chưa hỗ trợ xuất PDF từ host".to_string())
+    }
     /// Module còn hộp thoại chọn tệp (Save As) đang mở hay chưa trả lời.
     fn save_pending(&self) -> bool {
         false

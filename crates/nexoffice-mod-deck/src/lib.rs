@@ -297,6 +297,15 @@ impl NexDocumentModule for DeckModule {
         self.sync();
         map_save_result(result)
     }
+    fn export_pdf(&mut self, _ctx: &egui::Context, path: &std::path::Path) -> SaveOutcome {
+        match self
+            .app
+            .run("file.export", serde_json::json!({"path": path}))
+        {
+            Ok(_) => SaveOutcome::Saved,
+            Err(e) => SaveOutcome::Failed(e),
+        }
+    }
     fn save_pending(&self) -> bool {
         self.app.is_saving()
     }

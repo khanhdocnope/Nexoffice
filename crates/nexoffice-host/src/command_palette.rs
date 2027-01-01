@@ -46,6 +46,7 @@ pub(crate) enum PaletteAction {
     ToggleTheme,
     OpenSettings,
     ReopenClosedTab,
+    ExportPdf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +64,7 @@ pub(crate) struct PaletteInput<'a> {
     pub folders: &'a [PathBuf],
     pub can_open_picker: bool,
     pub can_reopen_closed: bool,
+    pub can_export_pdf: bool,
     pub is_dark: bool,
     pub is_en: bool,
 }
@@ -158,6 +160,18 @@ pub(crate) fn build_items(input: &PaletteInput<'_>) -> Vec<PaletteItem> {
             subtitle: "Ctrl+O".to_string(),
             badge: "OPEN",
             action: PaletteAction::OpenPicker,
+        });
+    }
+    if input.can_export_pdf {
+        items.push(PaletteItem {
+            title: txt("Xuất PDF tài liệu đang mở", "Export open document to PDF").to_string(),
+            subtitle: txt(
+                "Một chạm, cùng thư mục với tệp gốc",
+                "One touch, next to the source file",
+            )
+            .to_string(),
+            badge: "PDF",
+            action: PaletteAction::ExportPdf,
         });
     }
     for (kind, vi, en) in [
@@ -501,6 +515,7 @@ mod tests {
             folders: &[],
             can_open_picker: true,
             can_reopen_closed: true,
+            can_export_pdf: false,
             is_dark: false,
             is_en: true,
         };

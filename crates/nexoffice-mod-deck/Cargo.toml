@@ -8,6 +8,7 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 egui = { workspace = true }
 eframe = { workspace = true }
+serde_json = { workspace = true }
 craft = { workspace = true, features = ["dialogs", "settings"] }
 nexoffice-host = { path = "../nexoffice-host" }
 deckcraft-ui-egui = { path = "../../upstream/powerpoint/crates/ui-egui", default-features = false }
