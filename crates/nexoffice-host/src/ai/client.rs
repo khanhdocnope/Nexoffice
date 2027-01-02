@@ -49,39 +49,48 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 }
 
 fn tools() -> Value {
-    let doc = json!({"type": "integer", "description": "Mã tài liệu; bỏ trống là tab hiện tại"});
+    let doc = json!({
+        "type": "integer",
+        "description": "Document id from list_documents; omit for the current tab"
+    });
     json!([
         tool(
             "list_documents",
-            "Liệt kê tài liệu được phép đọc",
+            "List the open documents you are allowed to read, with their ids",
             json!({}),
             &[]
         ),
-        tool("outline", "Cấu trúc tài liệu", json!({"doc": doc}), &[]),
+        tool(
+            "outline",
+            "Get the headings and structure of a document",
+            json!({"doc": doc}),
+            &[]
+        ),
         tool(
             "search",
-            "Tìm từ khóa trong tài liệu",
+            "Find a keyword or phrase in a document",
             json!({"doc": doc, "query": {"type": "string"}}),
             &["query"]
         ),
         tool(
             "read",
-            "Đọc một đoạn văn bản, bắt đầu từ ký tự offset",
+            "Read one chunk of document text starting at character offset (default 0)",
             json!({"doc": doc, "offset": {"type": "integer"}}),
             &[]
         ),
         tool(
             "propose_edit",
-            "Đề xuất thay một đoạn chữ trong tài liệu Word; người dùng duyệt rồi mới sửa. \
-             find phải chép đúng từng ký tự, nằm trong một đoạn văn và chỉ xuất hiện một lần",
+            "Suggest replacing text in a Word document; the user approves before it changes. \
+             find must be copied exactly, stay within one paragraph and occur only once",
             json!({"doc": doc, "find": {"type": "string"}, "replace": {"type": "string"}}),
             &["find", "replace"]
         ),
         tool(
             "propose_insert",
-            "Đề xuất chèn chữ vào tài liệu Word; người dùng duyệt rồi mới chèn. anchor là mốc \
-             chép đúng từng ký tự, nằm trong một đoạn văn, chỉ xuất hiện một lần. Muốn thành \
-             đoạn mới: thêm \\n ở đầu text (chèn sau cuối đoạn) hoặc ở cuối text (chèn trước đầu đoạn)",
+            "Suggest inserting text into a Word document; the user approves before it is inserted. \
+             anchor must be copied exactly, stay within one paragraph and occur only once. \
+             For a new paragraph, start text with \\n when inserting after the end of a paragraph, \
+             or end it with \\n when inserting before its start",
             json!({
                 "doc": doc,
                 "anchor": {"type": "string"},
