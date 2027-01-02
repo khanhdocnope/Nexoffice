@@ -16,7 +16,7 @@ ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzi
 keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
 
 [dev-dependencies]
-eframe = { workspace = true, features = ["glow", "x11", "default_fonts"] }
+eframe = { workspace = true, features = ["glow", "x11", "default_fonts", "clipboard"] }
 
 [lints]
 workspace = true
