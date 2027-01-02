@@ -475,7 +475,7 @@ impl NexDocumentModule for WordModule {
             if start == end {
                 return Err("Không chọn được đoạn cần sửa".to_string());
             }
-            return self.insert_rich_segments(&segments);
+            return insert_rich_segments(&mut self.app, &segments);
         }
         params["with"] = json!(with);
         let replaced = self.app.run("edit.replaceAll", params)?["replaced"].as_u64();
@@ -511,38 +511,7 @@ impl NexDocumentModule for WordModule {
         let pos = to_value(if before { start } else { end }).map_err(|e| e.to_string())?;
         self.app.run("caret.set", json!({"pos": pos}))?;
         let segments = split_math_segments(text);
-        self.insert_rich_segments(&segments)
-    }
-
-    fn insert_rich_segments(&mut self, segments: &[MathSegment<'_>]) -> Result<(), String> {
-        use wordcraft_ui_egui::serde_json::json;
-        for seg in segments {
-            match seg {
-                MathSegment::Text(s) if !s.is_empty() => {
-                    self.app.run(
-                        "text.insert",
-                        json!({"text": *s, "paragraphs": true, "raw": true}),
-                    )?;
-                }
-                MathSegment::Latex { tex, display, raw } => {
-                    if self
-                        .app
-                        .run(
-                            "insert.equation",
-                            json!({"latex": *tex, "display": *display, "edit": false}),
-                        )
-                        .is_err()
-                    {
-                        self.app.run(
-                            "text.insert",
-                            json!({"text": *raw, "paragraphs": false, "raw": true}),
-                        )?;
-                    }
-                }
-                MathSegment::Text(_) => {}
-            }
-        }
-        Ok(())
+        insert_rich_segments(&mut self.app, &segments)
     }
 
     fn document_outline(&self) -> String {
@@ -930,6 +899,36 @@ enum MathSegment<'a> {
         display: bool,
         raw: &'a str,
     },
+}
+
+fn insert_rich_segments(app: &mut WordApp, segments: &[MathSegment<'_>]) -> Result<(), String> {
+    use wordcraft_ui_egui::serde_json::json;
+    for seg in segments {
+        match seg {
+            MathSegment::Text(s) if !s.is_empty() => {
+                app.run(
+                    "text.insert",
+                    json!({"text": *s, "paragraphs": true, "raw": true}),
+                )?;
+            }
+            MathSegment::Latex { tex, display, raw } => {
+                if app
+                    .run(
+                        "insert.equation",
+                        json!({"latex": *tex, "display": *display, "edit": false}),
+                    )
+                    .is_err()
+                {
+                    app.run(
+                        "text.insert",
+                        json!({"text": *raw, "paragraphs": false, "raw": true}),
+                    )?;
+                }
+            }
+            MathSegment::Text(_) => {}
+        }
+    }
+    Ok(())
 }
 
 /// Tách văn bản thành đoạn chữ thường và công thức LaTeX (`$...$` cùng dòng, `$$...$$` riêng dòng).

@@ -3,8 +3,6 @@
 //! payload) embed the TeX source MathType was given, right after a
 //! "TeX Input Language" marker — recover it instead of leaving a silent hole.
 
-use std::sync::Arc;
-
 use wordcraft_doc::graphic::Embedded;
 use wordcraft_doc::{Block, Blocks, Document, InlineObject, Paragraph};
 
