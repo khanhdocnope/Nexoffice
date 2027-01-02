@@ -454,7 +454,7 @@ impl NexDocumentModule for WordModule {
     }
 
     fn replace_text(&mut self, find: &str, with: &str) -> Result<(), String> {
-        use wordcraft_ui_egui::serde_json::json;
+        use wordcraft_ui_egui::serde_json::{json, to_value};
         let mut params = json!({
             "text": find, "matchCase": true, "wholeWord": false,
             "regex": false, "wildcards": false, "special": false,
@@ -462,6 +462,20 @@ impl NexDocumentModule for WordModule {
         let count = self.app.run("edit.find", params.clone())?["count"].as_u64();
         if count != Some(1) {
             return Err("Đoạn cần sửa không còn khớp đúng một chỗ".to_string());
+        }
+        let segments = split_math_segments(with);
+        if segments
+            .iter()
+            .any(|s| matches!(s, MathSegment::Latex { .. }))
+        {
+            let caret = to_value(self.app.session.sel.ordered().0).map_err(|e| e.to_string())?;
+            self.app.run("caret.set", json!({"pos": caret}))?;
+            self.app.run("edit.findNext", params)?;
+            let (start, end) = self.app.session.sel.ordered();
+            if start == end {
+                return Err("Không chọn được đoạn cần sửa".to_string());
+            }
+            return self.insert_rich_segments(&segments);
         }
         params["with"] = json!(with);
         let replaced = self.app.run("edit.replaceAll", params)?["replaced"].as_u64();
@@ -496,10 +510,38 @@ impl NexDocumentModule for WordModule {
         }
         let pos = to_value(if before { start } else { end }).map_err(|e| e.to_string())?;
         self.app.run("caret.set", json!({"pos": pos}))?;
-        self.app.run(
-            "text.insert",
-            json!({"text": text, "paragraphs": true, "raw": true}),
-        )?;
+        let segments = split_math_segments(text);
+        self.insert_rich_segments(&segments)
+    }
+
+    fn insert_rich_segments(&mut self, segments: &[MathSegment<'_>]) -> Result<(), String> {
+        use wordcraft_ui_egui::serde_json::json;
+        for seg in segments {
+            match seg {
+                MathSegment::Text(s) if !s.is_empty() => {
+                    self.app.run(
+                        "text.insert",
+                        json!({"text": *s, "paragraphs": true, "raw": true}),
+                    )?;
+                }
+                MathSegment::Latex { tex, display, raw } => {
+                    if self
+                        .app
+                        .run(
+                            "insert.equation",
+                            json!({"latex": *tex, "display": *display, "edit": false}),
+                        )
+                        .is_err()
+                    {
+                        self.app.run(
+                            "text.insert",
+                            json!({"text": *raw, "paragraphs": false, "raw": true}),
+                        )?;
+                    }
+                }
+                MathSegment::Text(_) => {}
+            }
+        }
         Ok(())
     }
 
@@ -848,4 +890,91 @@ mod tests {
             assert!(!tab_b.is_dirty());
         }
     }
+
+    #[test]
+    fn split_math_segments_handles_inline_display_and_plain() {
+        assert_eq!(
+            split_math_segments("Câu 1: $\\frac{a}{b}$ và $$x^2 = 1$$ xong."),
+            vec![
+                MathSegment::Text("Câu 1: "),
+                MathSegment::Latex {
+                    tex: "\\frac{a}{b}",
+                    display: false,
+                    raw: "$\\frac{a}{b}$",
+                },
+                MathSegment::Text(" và "),
+                MathSegment::Latex {
+                    tex: "x^2 = 1",
+                    display: true,
+                    raw: "$$x^2 = 1$$",
+                },
+                MathSegment::Text(" xong."),
+            ]
+        );
+        assert_eq!(
+            split_math_segments("Chưa đóng $x+1"),
+            vec![MathSegment::Text("Chưa đóng $x+1")]
+        );
+        assert_eq!(
+            split_math_segments("Giá 100$"),
+            vec![MathSegment::Text("Giá 100$")]
+        );
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum MathSegment<'a> {
+    Text(&'a str),
+    Latex {
+        tex: &'a str,
+        display: bool,
+        raw: &'a str,
+    },
+}
+
+/// Tách văn bản thành đoạn chữ thường và công thức LaTeX (`$...$` cùng dòng, `$$...$$` riêng dòng).
+fn split_math_segments(input: &str) -> Vec<MathSegment<'_>> {
+    let mut out = Vec::new();
+    let mut rest_start = 0;
+    let mut i = 0;
+    let bytes = input.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] != b'$' {
+            i += 1;
+            continue;
+        }
+        let is_display = i + 1 < bytes.len() && bytes[i + 1] == b'$';
+        let delim_len = if is_display { 2 } else { 1 };
+        let content_start = i + delim_len;
+        let close = if is_display {
+            input[content_start..].find("$$")
+        } else {
+            input[content_start..].find('$')
+        };
+        if let Some(rel_end) = close {
+            let content_end = content_start + rel_end;
+            let raw_tex = &input[content_start..content_end];
+            let tex = raw_tex.trim();
+            let valid = !tex.is_empty() && (is_display || !raw_tex.contains('\n'));
+            if valid {
+                if i > rest_start {
+                    out.push(MathSegment::Text(&input[rest_start..i]));
+                }
+                let raw_end = content_end + delim_len;
+                out.push(MathSegment::Latex {
+                    tex,
+                    display: is_display,
+                    raw: &input[i..raw_end],
+                });
+                i = raw_end;
+                rest_start = i;
+                continue;
+            }
+        }
+        i += delim_len;
+    }
+    if rest_start < input.len() {
+        out.push(MathSegment::Text(&input[rest_start..]));
+    }
+    out
 }

@@ -21,6 +21,7 @@ pub enum Claim {
 }
 
 /// Một lệnh từ tiến trình thứ hai/CLI: mở tệp (một chiều) hoặc lệnh hai chiều cần GUI trả lời.
+#[derive(Debug)]
 pub enum Incoming {
     Open(IncomingOpen),
     Command(CommandRequest),
