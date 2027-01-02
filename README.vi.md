@@ -39,16 +39,16 @@ Giao diện 2 cột mặc định mở mục **Gần đây**, gồm logo thươn
 ![NexOffice Home Hub List Dark](docs/images/home-list-dark.png)
 
 ### Cửa sổ Cài đặt nổi (Sáng & Tối)
-Modal Cài đặt chi tiết dạng nổi (`Ctrl+,`) có thanh tìm kiếm danh mục bên trái, tùy chọn giao diện **Theo hệ thống / Sáng / Tối**, đồng bộ màu sắc bên trong các app con (**Đồng bộ / Sáng / Tối / Riêng**), chọn phông chữ & cỡ chữ tiếng Việt ngoài app, mặc định Trang chủ (gồm tùy chọn **Hiển thị đường dẫn file** khi rê chuột, mặc định tắt), đăng ký **Open with** trên Windows Explorer (`HKCU`) và quản lý mô hình OCR.
+Modal Cài đặt chi tiết dạng nổi (`Ctrl+,`) có thanh tìm kiếm danh mục bên trái, tùy chọn giao diện **Theo hệ thống / Sáng / Tối**, đồng bộ màu sắc bên trong các app con (**Đồng bộ / Sáng / Tối / Riêng**), chọn phông chữ & cỡ chữ tiếng Việt ngoài app, mặc định Trang chủ (gồm tùy chọn **Hiển thị đường dẫn file** khi rê chuột, mặc định tắt), đăng ký **Open with** trên Windows Explorer (`HKCU`) quản lý mô hình OCR, công tắc **Nhật ký thao tác agent (MCP)** và tab **AI assistant** riêng cho cấu hình provider.
 
 ![NexOffice Settings Light](docs/images/settings-light.png)
 ![NexOffice Settings Dark](docs/images/settings-dark.png)
 
-### Thanh tab hợp nhất (Chế độ Tối & Sáng)
-Tab tài liệu dạng pill phân màu theo ứng dụng (Word xanh dương, Excel xanh lá, PowerPoint cam, PDF đỏ), nút đóng `[×]` tách pill, menu `+` tạo nhanh và nút cài đặt.
+### Cài đặt AI assistant
+Provider, địa chỉ API, API key (lưu trong keyring của hệ điều hành), chọn model với danh sách model lấy trực tiếp từ provider, mức độ dài câu trả lời và hướng dẫn tùy chỉnh. Nội dung tài liệu chỉ được gửi tới provider khi bạn chủ động hỏi AI. Tab **OCR & Tools** cũng chứa công tắc nhật ký thao tác agent.
 
-![NexOffice Tab Bar Dark](docs/images/tab-bar-dark.png)
-![NexOffice Tab Bar Light](docs/images/tab-bar.png)
+![Cài đặt AI assistant](docs/images/settings-ai.png)
+![Công cụ OCR và nhật ký MCP](docs/images/settings-tools.png)
 
 ---
 
@@ -59,8 +59,9 @@ Tab tài liệu dạng pill phân màu theo ứng dụng (Word xanh dương, Exc
 - **Song ngữ & hỗ trợ tiếng Việt đầy đủ:** Chuyển nhanh **Tự động / VI / EN**, nhúng sẵn font **Inter** (`OFL-1.1`) cho toàn bộ họ font UI (`Proportional`, `Monospace`, `ui`, `ui-bold`) kèm tùy chọn font hệ thống (`Segoe UI`, `Arial`, `Tahoma`), chỉnh cỡ chữ và chuyển tiếp đầy đủ IME / Telex.
 - **Cài đặt nổi & tích hợp Windows Explorer:** Modal nổi (`Ctrl+,`) có ô tìm kiếm danh mục, chọn giao diện **Theo hệ thống / Sáng / Tối**, bật/tắt khôi phục phiên và đăng ký nhanh menu chuột phải **Open with › NexOffice** (`HKCU`, không cần quyền Admin).
 - **Ảnh preview thật cho cả 4 định dạng & bộ cài NSIS:** Luồng nền dựng ảnh thu nhỏ trang 1 / slide 1 cho **Word, Excel, PowerPoint và PDF** trên Trang chủ; CI đóng gói sẵn bộ cài Windows song ngữ per-user (`NexOffice-Setup-windows-x64.exe`).
-- **Ưu tiên ngoại tuyến (Offline-first):** Không telemetry, không trình tự cập nhật ngầm, không kết nối mạng ngoài ý muốn. Mô hình OCR cho PDF chỉ cài từ thư mục nội bộ hoặc tải về khi người dùng bấm đồng ý.
-- **CLI tự động hóa (`nexoffice-cli`):** Máy chủ MCP / JSON-RPC hợp nhất cung cấp các công cụ `word.*`, `sheet.*`, `deck.*`, `pdf.*` và `host.*` trong phạm vi thư mục đọc/ghi được cấp phép.
+- **Ưu tiên ngoại tuyến (Offline-first):** Không telemetry, không trình tự cập nhật ngầm, không kết nối mạng ngoài ý muốn. Mô hình OCR cho PDF chỉ cài từ thư mục nội bộ hoặc tải về khi người dùng bấm đồng ý; tính năng AI chỉ liên hệ provider đã cấu hình khi bạn chủ động hỏi trợ lý.
+- **Xuất PDF một chạm:** Từ Command Palette (`Ctrl+K`), xuất tài liệu Word, Excel hoặc PowerPoint đang mở ra PDF đặt cùng thư mục với file gốc trong một thao tác.
+- **CLI tự động hóa (`nexoffice-cli`):** Máy chủ MCP / JSON-RPC hợp nhất cung cấp các công cụ `word.*`, `sheet.*`, `deck.*`, `pdf.*` và `host.*` trong phạm vi thư mục đọc/ghi được cấp phép — gồm cả các công cụ phía GUI để xem, đọc, phác thảo và tìm trong tài liệu đang mở ở cửa sổ đang chạy, với mọi thao tác của agent được ghi vào nhật ký JSONL cục bộ và tắt được trong Cài đặt.
 
 ---
 

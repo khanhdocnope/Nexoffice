@@ -39,16 +39,16 @@ Two-column workspace launcher defaulting to **Recent**, featuring the NexOffice 
 ![NexOffice Home Hub List Dark](docs/images/home-list-dark-en.png)
 
 ### Floating Settings Modal (Light & Dark)
-Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System / Light / Dark** themes, inner module theme sync (**Sync / Light / Dark / Independent**), UI font & scale picker, Home Hub defaults (including **Show file path** on hover, off by default), Windows Explorer **Open with** registration (`HKCU`), and PDF OCR model management.
+Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System / Light / Dark** themes, inner module theme sync (**Sync / Light / Dark / Independent**), UI font & scale picker, Home Hub defaults (including **Show file path** on hover, off by default), Windows Explorer **Open with** registration (`HKCU`), PDF OCR model management, an **Agent operation log (MCP)** toggle, and a dedicated **AI assistant** tab for provider settings.
 
 ![NexOffice Settings Light](docs/images/settings-light-en.png)
 ![NexOffice Settings Dark](docs/images/settings-dark-en.png)
 
-### Unified Tab Strip (Light & Dark)
-Color-coded document pills (Word blue, Excel green, PowerPoint orange, PDF red), standalone `[×]` close buttons, `+` quick-create menu, and Settings gear.
+### AI Assistant Settings
+Provider, base URL, API key (stored in the OS keyring), model selection with live listing from the provider, answer-length presets, and custom instructions. Document content is sent to the chosen provider only when you ask the AI. The **OCR & Tools** tab also hosts the agent operation log toggle.
 
-![NexOffice Tab Bar Dark](docs/images/tab-bar-dark-en.png)
-![NexOffice Tab Bar Light](docs/images/tab-bar-en.png)
+![NexOffice AI Assistant Settings](docs/images/settings-ai-en.png)
+![NexOffice OCR Tools and MCP Log](docs/images/settings-tools.png)
 
 ---
 
@@ -59,8 +59,9 @@ Color-coded document pills (Word blue, Excel green, PowerPoint orange, PDF red),
 - **Bilingual UI & Vietnamese Typography:** Instant **Auto / VI / EN** switching, **Inter** (`OFL-1.1`) embedded across all UI font families (`Proportional`, `Monospace`, `ui`, `ui-bold`) with optional system fonts (`Segoe UI`, `Arial`, `Tahoma`), text scaling, and full IME / Telex input forwarding.
 - **Floating Settings & Windows Integration:** Searchable overlay modal (`Ctrl+,`) with **System / Light / Dark** themes, session restore toggle, and one-click **Open with › NexOffice** File Explorer integration (`HKCU`, no Admin needed).
 - **Real Document Thumbnails & NSIS Installer:** Background worker renders page-1 / slide-1 previews for **Word, Excel, PowerPoint, and PDF** on Home Hub; CI ships a bilingual per-user Windows installer (`NexOffice-Setup-windows-x64.exe`).
-- **Offline-First:** Zero telemetry, auto-updaters, or background network calls. Optional PDF OCR models are installed strictly on user action (from a local directory or explicit online download).
-- **MCP / Automation CLI (`nexoffice-cli`):** Unified JSON-RPC / MCP tool host exposing `word.*`, `sheet.*`, `deck.*`, `pdf.*`, and `host.*` commands within configured read/write roots.
+- **Offline-First:** Zero telemetry, auto-updaters, or background network calls. Optional PDF OCR models are installed strictly on user action (from a local directory or explicit online download); AI features contact the configured provider only when you explicitly ask the assistant.
+- **One-Touch PDF Export:** From the command palette (`Ctrl+K`), export the open Word, Excel, or PowerPoint document to a PDF placed next to its source file in a single action.
+- **MCP / Automation CLI (`nexoffice-cli`):** Unified JSON-RPC / MCP tool host exposing `word.*`, `sheet.*`, `deck.*`, `pdf.*`, and `host.*` commands within configured read/write roots — including GUI-side tools to inspect, read, outline, and search the document open in the running window, with every agent operation recorded in a local JSONL log you can turn off in Settings.
 
 ---
 
