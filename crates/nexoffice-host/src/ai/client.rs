@@ -187,6 +187,43 @@ fn converse(
     Some(Err("AI gọi công cụ quá nhiều lần".to_string()))
 }
 
+/// Danh sách model từ `GET {base}/models`, theo chuẩn OpenAI.
+pub(crate) fn list_models(base: &str, key: &str) -> Result<Vec<String>, String> {
+    let url = completions_url(base)?.replace("/chat/completions", "/models");
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(30)))
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .build()
+        .into();
+    let mut request = agent.get(&url);
+    if !key.is_empty() {
+        request = request.header("Authorization", &format!("Bearer {key}"));
+    }
+    let mut response = request
+        .call()
+        .map_err(|e| format!("Không gọi được API: {e}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("API trả về {status}"));
+    }
+    let text = response
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| format!("Không đọc được phản hồi: {e}"))?;
+    let value: Value =
+        serde_json::from_str(&text).map_err(|e| format!("Phản hồi không phải JSON: {e}"))?;
+    let mut models: Vec<String> = value["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["id"].as_str())
+        .map(|id| id.strip_prefix("models/").unwrap_or(id).to_string())
+        .collect();
+    models.sort();
+    Ok(models)
+}
+
 pub(crate) fn run(
     endpoint: Endpoint,
     messages: Vec<Value>,

@@ -555,7 +555,7 @@ pub(crate) fn show_settings_modal(
                                 );
                             }
                             SettingsTab::Ai => {
-                                setting_card(ui, &pal, |ui| ai.settings_ui(ui, info.data_dir, is_en));
+                                ai.settings_ui(ui, &pal, info.data_dir, is_en);
                             }
                             SettingsTab::About => {
                                 render_about_tab(ui, &pal, is_en);

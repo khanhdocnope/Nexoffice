@@ -4,6 +4,7 @@ use egui::{Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke
 
 use super::AiPanel;
 
+use crate::components::{primary_button, segmented_choice};
 use crate::theme::{Palette, accent};
 use crate::{ModuleKind, NexHostState};
 
@@ -53,10 +54,50 @@ fn answer(ui: &mut egui::Ui, st: &Style, text: &str) {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Icon {
+    NewChat,
+    Settings,
+    Close,
+}
+
+/// Nút biểu tượng tự vẽ, không phụ thuộc glyph của phông.
+fn icon_button(ui: &mut egui::Ui, st: &Style, icon: Icon, tip: &str) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
+    if resp.hovered() || resp.has_focus() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(6), st.pal.card_hover);
+    }
+    let (p, c) = (ui.painter(), rect.center());
+    let stroke = Stroke::new(1.5, st.pal.text);
+    let line = |x1: f32, y1: f32, x2: f32, y2: f32| {
+        p.line_segment([c + egui::vec2(x1, y1), c + egui::vec2(x2, y2)], stroke);
+    };
+    match icon {
+        Icon::NewChat => {
+            line(-6.0, 0.0, 6.0, 0.0);
+            line(0.0, -6.0, 0.0, 6.0);
+        }
+        Icon::Settings => {
+            for (y, knob) in [(-4.0, 2.5), (4.0, -2.5)] {
+                line(-7.0, y, 7.0, y);
+                p.circle(c + egui::vec2(knob, y), 2.4, st.pal.canvas_bg, stroke);
+            }
+        }
+        Icon::Close => {
+            line(-5.0, -5.0, 5.0, 5.0);
+            line(-5.0, 5.0, 5.0, -5.0);
+        }
+    }
+    resp.on_hover_text(tip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+}
+
 fn header(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel, title: &str) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            ui.set_max_width((ui.available_width() - 190.0).max(100.0));
+            ui.set_max_width((ui.available_width() - 108.0).max(100.0));
             ui.label(
                 RichText::new(st.txt("Hỏi tài liệu", "Ask this document"))
                     .size(16.0)
@@ -67,13 +108,13 @@ fn header(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel, title: &str) {
             ui.add(egui::Label::new(name).truncate());
         });
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-            if st.link(ui, st.txt("Đóng", "Close")) {
+            if icon_button(ui, st, Icon::Close, st.txt("Đóng", "Close")) {
                 ai.open = false;
             }
-            if st.link(ui, st.txt("Cài đặt AI", "AI settings")) {
+            if icon_button(ui, st, Icon::Settings, st.txt("Cài đặt AI", "AI settings")) {
                 ai.show_connection = true;
             }
-            if st.link(ui, st.txt("Chat mới", "New chat")) {
+            if icon_button(ui, st, Icon::NewChat, st.txt("Chat mới", "New chat")) {
                 ai.chat.clear();
                 ai.proposals.clear();
                 ai.pending = None;
@@ -81,6 +122,7 @@ fn header(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel, title: &str) {
             }
         });
     });
+    ui.add_space(6.0);
 }
 
 fn composer(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel) -> bool {
@@ -109,23 +151,28 @@ fn composer(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel) -> bool {
                     .desired_width(f32::INFINITY),
             );
             ui.horizontal(|ui| {
-                let scope = if ai.all_tabs {
-                    st.txt("Đọc: mọi tab", "Reads: all tabs")
-                } else {
-                    st.txt("Đọc: tab này", "Reads: this tab")
-                };
-                if st.link(ui, scope) {
-                    ai.all_tabs = !ai.all_tabs;
+                let options = [
+                    (false, st.txt("Tab này", "This tab")),
+                    (true, st.txt("Mọi tab", "All tabs")),
+                ];
+                if let Some(all) = segmented_choice(ui, &st.pal, ai.all_tabs, &options) {
+                    ai.all_tabs = all;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let busy = ai.pending.is_some();
+                    let ready = ready && !ai.input.trim().is_empty();
                     let label = if busy {
                         st.txt("Dừng", "Stop")
                     } else {
                         st.txt("Gửi", "Send")
                     };
-                    let button = egui::Button::new(RichText::new(label).color(Color32::WHITE))
-                        .fill(st.accent)
+                    let (fg, fill) = if busy || ready {
+                        (Color32::WHITE, st.accent)
+                    } else {
+                        (st.pal.text_muted, st.pal.seg_bg)
+                    };
+                    let button = egui::Button::new(RichText::new(label).color(fg))
+                        .fill(fill)
                         .corner_radius(CornerRadius::same(8))
                         .min_size(egui::vec2(64.0, 28.0));
                     if ui.add_enabled(busy || ready, button).clicked() {
@@ -141,13 +188,17 @@ fn composer(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel) -> bool {
                 });
             });
         });
-    let host = ai.base_url.split("//").nth(1).unwrap_or_default();
-    if !host.is_empty() {
-        let note = format!(
-            "{} {host}",
-            st.txt("Nội dung gửi tới", "Content is sent to")
-        );
-        ui.label(RichText::new(note).size(11.0).color(st.pal.text_muted));
+    // Người dùng cần biết nội dung đi đâu: tên nhà cung cấp, hoặc tên máy chủ tùy chỉnh.
+    let provider = super::store::PROVIDERS
+        .iter()
+        .find(|p| p.1 == ai.base_url)
+        .map(|p| p.0)
+        .or_else(|| ai.base_url.split('/').nth(2));
+    if let Some(provider) = provider {
+        let to = st.txt("Gửi tới", "Sent to");
+        let note = format!("{to} {provider} · {}", ai.model);
+        let note = RichText::new(note).size(11.0).color(st.pal.text_muted);
+        ui.add(egui::Label::new(note).truncate());
     }
     send && ready
 }
@@ -164,7 +215,13 @@ fn empty_state(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel) -> bool {
     ui.label(RichText::new(heading).size(18.0).color(st.pal.text_strong));
     ui.add_space(12.0);
     if !connected {
-        if ui.button(st.txt("Nhập kết nối", "Set up")).clicked() {
+        let help = st.txt(
+            "Chọn nhà cung cấp, dán API key rồi chọn model.",
+            "Pick a provider, paste an API key, then choose a model.",
+        );
+        ui.label(RichText::new(help).size(SMALL).color(st.pal.text_muted));
+        ui.add_space(10.0);
+        if primary_button(ui, &st.pal, st.txt("Thiết lập", "Set up")) {
             ai.show_connection = true;
         }
         return false;

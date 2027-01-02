@@ -1,6 +1,7 @@
 //! Panel hỏi đáp AI (chỉ đọc). Phạm vi: tài liệu đang mở trong app.
 
 mod client;
+mod settings;
 pub(crate) mod store;
 #[cfg(test)]
 mod tests;
@@ -67,6 +68,7 @@ pub(crate) struct AiPanel {
     proposals: Vec<Proposal>,
     /// Đề xuất người dùng vừa bấm Áp dụng.
     apply: Option<usize>,
+    models: settings::ModelList,
 }
 
 impl AiPanel {
@@ -91,149 +93,6 @@ impl AiPanel {
     fn connected(&self) -> bool {
         let local = self.base_url.starts_with("http://");
         !self.base_url.is_empty() && !self.model.is_empty() && (local || !self.key.is_empty())
-    }
-
-    /// Các ô cấu hình trong Cài đặt; thay đổi được lưu ngay.
-    pub(crate) fn settings_ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        dir: Option<&std::path::PathBuf>,
-        is_en: bool,
-    ) {
-        self.ensure_loaded(dir);
-        let txt = |vi: &'static str, en: &'static str| if is_en { en } else { vi };
-        let custom = txt("Tùy chỉnh", "Custom");
-        let current = store::PROVIDERS
-            .iter()
-            .find(|p| p.1 == self.base_url)
-            .map_or(custom, |p| p.0);
-        let mut picked = None;
-        ui.label(txt("Nhà cung cấp", "Provider"));
-        egui::ComboBox::from_id_salt("nexoffice_ai_provider")
-            .width(235.0)
-            .selected_text(current)
-            .show_ui(ui, |ui| {
-                for (name, url, model) in store::PROVIDERS {
-                    if ui.selectable_label(current == name, name).clicked() && current != name {
-                        picked = Some((url, model));
-                    }
-                }
-                if ui.selectable_label(current == custom, custom).clicked() && current != custom {
-                    picked = Some(("", ""));
-                }
-            });
-        let mut changed = false;
-        if let Some((url, model)) = picked {
-            self.base_url = url.to_string();
-            self.model = model.to_string();
-            self.key = store::load_key(url);
-            changed = true;
-        }
-        let field = |ui: &mut egui::Ui, label: &str, value: &mut String, password: bool| {
-            ui.add_space(10.0);
-            ui.label(label);
-            ui.add(
-                egui::TextEdit::singleline(value)
-                    .password(password)
-                    .desired_width(f32::INFINITY),
-            )
-            .changed()
-        };
-        if field(
-            ui,
-            txt(
-                "Địa chỉ API (tương thích OpenAI)",
-                "API base URL (OpenAI compatible)",
-            ),
-            &mut self.base_url,
-            false,
-        ) {
-            self.key = store::load_key(&self.base_url);
-            changed = true;
-        }
-        changed |= field(ui, "Model", &mut self.model, false);
-        if field(ui, "API key", &mut self.key, true)
-            && let Err(e) = store::save_key(&self.base_url, &self.key)
-        {
-            self.status = e;
-        }
-        if changed
-            && let Some(dir) = dir
-            && let Err(e) = store::save(dir, &self.base_url, &self.model)
-        {
-            self.status = e.to_string();
-        }
-        ui.add_space(16.0);
-        ui.label(txt(
-            "Độ dài câu trả lời (token đầu ra)",
-            "Answer length (output tokens)",
-        ));
-        let mut level_changed = false;
-        ui.horizontal(|ui| {
-            for (i, (_, vi, en, tokens)) in store::OUTPUT_LEVELS.iter().enumerate() {
-                let label = if *tokens == 0 {
-                    txt(vi, en).to_string()
-                } else {
-                    format!("{} ({tokens})", txt(vi, en))
-                };
-                if ui
-                    .selectable_label(self.prompts.level == i, label)
-                    .clicked()
-                {
-                    self.prompts.level = i;
-                    level_changed = true;
-                }
-            }
-        });
-        ui.add_space(16.0);
-        ui.label(txt("Chỉ dẫn riêng cho AI", "Custom instructions"));
-        let mut dirty = ui
-            .add(
-                egui::TextEdit::multiline(&mut self.prompts.instructions)
-                    .desired_rows(3)
-                    .desired_width(f32::INFINITY),
-            )
-            .changed();
-        ui.add_space(16.0);
-        ui.label(txt(
-            "Lệnh mẫu (tên và nội dung)",
-            "Prompt templates (name and prompt)",
-        ));
-        let mut remove = None;
-        for (i, (name, prompt)) in self.prompts.templates.iter_mut().enumerate() {
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                dirty |= ui.text_edit_singleline(name).changed();
-                if ui.button(txt("Xóa", "Remove")).clicked() {
-                    remove = Some(i);
-                }
-            });
-            dirty |= ui
-                .add(
-                    egui::TextEdit::multiline(prompt)
-                        .desired_rows(2)
-                        .desired_width(f32::INFINITY),
-                )
-                .changed();
-        }
-        dirty |= level_changed;
-        if let Some(i) = remove {
-            self.prompts.templates.remove(i);
-            dirty = true;
-        }
-        if ui.button(txt("+ Thêm lệnh", "+ Add template")).clicked() {
-            self.prompts.templates.push(Default::default());
-            dirty = true;
-        }
-        if dirty
-            && let Some(dir) = dir
-            && let Err(e) = store::save_prompts(dir, &self.prompts)
-        {
-            self.status = e.to_string();
-        }
-        if !self.status.is_empty() {
-            ui.label(&self.status);
-        }
     }
 }
 
