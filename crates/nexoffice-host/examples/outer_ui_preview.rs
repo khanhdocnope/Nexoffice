@@ -211,10 +211,11 @@ fn main() -> eframe::Result {
                 host.request_close_tab(id);
             }
             if std::env::var_os("NEX_SETTINGS").is_some() {
-                if std::env::var("NEX_SETTINGS_TAB").as_deref() == Ok("appearance") {
-                    host.open_appearance_settings();
-                } else {
-                    host.open_settings_modal();
+                match std::env::var("NEX_SETTINGS_TAB").as_deref() {
+                    Ok("appearance") => host.open_appearance_settings(),
+                    Ok("ai") => host.open_ai_settings(),
+                    Ok("tools") => host.open_tools_settings(),
+                    _ => host.open_settings_modal(),
                 }
             }
             Ok(Box::new(Preview {

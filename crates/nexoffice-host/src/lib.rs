@@ -680,6 +680,16 @@ impl NexHostState {
         self.settings_modal.tab = settings_modal::SettingsTab::Appearance;
     }
 
+    pub fn open_ai_settings(&mut self) {
+        self.open_settings_modal();
+        self.settings_modal.tab = settings_modal::SettingsTab::Ai;
+    }
+
+    pub fn open_tools_settings(&mut self) {
+        self.open_settings_modal();
+        self.settings_modal.tab = settings_modal::SettingsTab::Tools;
+    }
+
     pub fn settings(&self) -> &HostSettings {
         &self.settings
     }
