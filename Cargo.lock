@@ -6451,15 +6451,19 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 name = "nexoffice"
 version = "0.2.0"
 dependencies = [
+ "deckcraft-engine",
  "eframe",
  "egui",
+ "gridcraft-engine",
  "gridcraft-ui-egui",
  "nexoffice-host",
  "nexoffice-mod-deck",
  "nexoffice-mod-pdf",
  "nexoffice-mod-sheet",
  "nexoffice-mod-word",
+ "pdfcraft-engine",
  "rfd",
+ "serde_json",
 ]
 
 [[package]]

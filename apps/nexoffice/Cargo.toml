@@ -16,5 +16,11 @@ nexoffice-mod-pdf = { path = "../../crates/nexoffice-mod-pdf" }
 nexoffice-mod-deck = { path = "../../crates/nexoffice-mod-deck" }
 gridcraft-ui-egui = { path = "../../upstream/excel/crates/ui-egui", default-features = false }
 
+[dev-dependencies]
+deckcraft-engine = { workspace = true }
+gridcraft-engine = { workspace = true }
+pdfcraft-engine = { path = "../../upstream/pdf/crates/engine", default-features = false }
+serde_json = { workspace = true }
+
 [lints]
 workspace = true

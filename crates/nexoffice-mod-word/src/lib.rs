@@ -13,6 +13,8 @@ use wordcraft_ui_egui::i18n::{self, Lang};
 use wordcraft_ui_egui::prefs::Prefs;
 use wordcraft_ui_egui::{Services, WordApp};
 
+mod ole_text;
+
 type SettingsCache = Mutex<Vec<(PathBuf, SharedSettings<Prefs>)>>;
 static SETTINGS_CACHE: OnceLock<SettingsCache> = OnceLock::new();
 static LOADED_USER_FONT_DIR: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
@@ -438,11 +440,7 @@ impl NexDocumentModule for WordModule {
     }
 
     fn document_text_hint(&self) -> Option<String> {
-        let text = self
-            .app
-            .session
-            .doc
-            .plain_text(wordcraft_doc::StoryRef::Body);
+        let text = ole_text::plain_text_with_ole(&self.app.session.doc);
         if text.is_empty() {
             None
         } else {
@@ -451,11 +449,7 @@ impl NexDocumentModule for WordModule {
     }
 
     fn document_full_text(&self) -> Option<String> {
-        let text = self
-            .app
-            .session
-            .doc
-            .plain_text(wordcraft_doc::StoryRef::Body);
+        let text = ole_text::plain_text_with_ole(&self.app.session.doc);
         (!text.is_empty()).then_some(text)
     }
 
