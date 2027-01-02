@@ -40,6 +40,7 @@ fn test_ctx() -> egui::Context {
     let ctx = egui::Context::default();
     gridcraft_ui_egui::framework::install_headless(&ctx);
     gridcraft_ui_egui::SheetApp::setup_context(&ctx, false);
+    let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
     ctx
 }
 

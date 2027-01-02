@@ -93,15 +93,14 @@ fn ole_tex(media: &str, emb: &Embedded, doc: &Document) -> Option<String> {
 /// `TeX Input Language` marker, else the longest balanced block in the bytes.
 fn tex_from_preview(bytes: &[u8]) -> Option<String> {
     let marker = b"TeX Input Language";
-    let after = bytes
-        .windows(marker.len())
-        .position(|w| w == marker)
-        .map(|i| i + marker.len())
-        .unwrap_or(0);
-    balanced_from(bytes, after)
-        .map(|(s, e)| inner(bytes, s, e))
-        .filter(|t| !t.is_empty())
-        .or_else(|| longest_balanced(bytes))
+    if let Some(i) = bytes.windows(marker.len()).position(|w| w == marker)
+        && let Some(t) = balanced_from(bytes, i + marker.len())
+            .map(|(s, e)| inner(bytes, s, e))
+            .filter(|t| !t.is_empty())
+    {
+        return Some(t);
+    }
+    longest_balanced(bytes)
 }
 
 fn inner(bytes: &[u8], s: usize, e: usize) -> String {
