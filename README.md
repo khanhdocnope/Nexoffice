@@ -48,7 +48,7 @@ Centered overlay settings (`Ctrl+,`) with searchable left navigation, **System /
 Provider, base URL, API key (stored in the OS keyring), model selection with live listing from the provider, answer-length presets, and custom instructions. Document content is sent to the chosen provider only when you ask the AI. The **OCR & Tools** tab also hosts the agent operation log toggle.
 
 ![NexOffice AI Assistant Settings](docs/images/settings-ai-en.png)
-![NexOffice OCR Tools and MCP Log](docs/images/settings-tools.png)
+![NexOffice OCR Tools and MCP Log](docs/images/settings-tools-en.png)
 
 ---
 
