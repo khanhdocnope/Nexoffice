@@ -85,7 +85,7 @@ fn header(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel, title: &str) {
 
 fn composer(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel) -> bool {
     let mut send = false;
-    let id = egui::Id::new("nexoffice_ai_input");
+    let id = ui.make_persistent_id("nexoffice_ai_input");
     // Enter gửi, Shift+Enter xuống dòng.
     if ui.memory(|m| m.has_focus(id)) {
         send = ui.input_mut(|i| {
