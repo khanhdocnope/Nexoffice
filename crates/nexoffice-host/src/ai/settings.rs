@@ -175,6 +175,27 @@ impl AiPanel {
                 format!("{tokens} token")
             };
             ui.label(RichText::new(note).size(11.0).color(pal.text_muted));
+            caption(ui, pal, txt("Tự động sửa tài liệu", "Automatic editing"));
+            dirty |= ui
+                .checkbox(
+                    &mut self.prompts.auto_edit,
+                    txt(
+                        "Áp dụng đề xuất sửa ngay khi AI đề xuất",
+                        "Apply proposed edits as soon as the AI proposes them",
+                    ),
+                )
+                .changed();
+            ui.label(
+                RichText::new(txt(
+                    "Chỉ khi bật ở đây AI mới tự sửa; mọi sửa vẫn phải khớp đúng một chỗ, \
+                     hoàn tác bằng Ctrl+Z trong Word và không tự lưu tệp.",
+                    "The AI only edits automatically when this is on; every edit must still \
+                     match exactly one place, can be undone with Ctrl+Z in Word, and never \
+                     saves the file.",
+                ))
+                .size(11.0)
+                .color(pal.text_muted),
+            );
             caption(ui, pal, txt("Chỉ dẫn riêng cho AI", "Custom instructions"));
             dirty |= ui
                 .add(

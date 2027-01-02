@@ -1,4 +1,4 @@
-//! Panel hỏi đáp AI (chỉ đọc). Phạm vi: tài liệu đang mở trong app.
+//! Panel AI trong app: hỏi đáp, đọc Word và Sheet đang mở, và đề xuất sửa Word cần duyệt.
 
 mod client;
 mod settings;
@@ -46,7 +46,7 @@ const SYSTEM: &str = r"You are the AI assistant built into NexOffice, an office 
 
 # Reading documents
 - You only see what your tools return. Before answering anything about a document, read it. Never guess its content from the title or from memory.
-- Reading currently works for Word documents only. If a tool says a document cannot be read, tell the user plainly.
+- Reading currently works for Word and Sheet documents. Sheet `read` chunks group rows under `[Sheet: name]` headers with cells as `A1=value`; `outline` lists sheets and used ranges, and `search` matches cell values. If a tool says a document cannot be read, tell the user plainly.
 - `read` returns one chunk and reports the character range and total length. For a summary, review, translation or any whole-document task, keep calling `read` with the next offset until you reach the end. For a specific question, `search` or `outline` first, then read the relevant part.
 - If the document does not contain the answer, say so. Keep what the document says separate from your own knowledge.
 
@@ -79,6 +79,8 @@ pub(crate) struct AiPanel {
     /// Tab mà yêu cầu đang chạy được gắn vào.
     bound: Option<TabId>,
     pending: Option<Receiver<client::Event>>,
+    /// Câu trả lời đang được tạo theo streaming, chưa chốt vào `chat`.
+    streaming: String,
     status: String,
     show_connection: bool,
     prompts: store::Prompts,
@@ -119,7 +121,7 @@ impl NexHostState {
         let allowed = self.ai.all_tabs || id == self.ai.bound;
         let tab = self.tabs.iter().find(|t| allowed && Some(t.id) == id);
         let Some(tab) = tab.filter(|t| t.module.kind() == crate::ModuleKind::Word) else {
-            return "Chỉ sửa được tài liệu Word đang mở và được phép đọc".to_string();
+            return "Editing is only supported for an open Word document you are allowed to read".to_string();
         };
         let (find_key, new_key) = if insert {
             ("anchor", "text")
@@ -131,19 +133,19 @@ impl NexHostState {
         let insert_before = match args["position"].as_str() {
             Some("before") if insert => Some(true),
             Some("after") if insert => Some(false),
-            _ if insert => return "position phải là before hoặc after".to_string(),
+            _ if insert => return "position must be before or after".to_string(),
             _ => None,
         };
         if find.is_empty() || find.contains('\n') || (!insert && replace.contains('\n')) {
-            return "Đoạn cần tìm, và đoạn thay thế, phải nằm trong một đoạn văn".to_string();
+            return "The text to find, and the replacement, must each lie within a single paragraph".to_string();
         }
         if insert && replace.is_empty() {
-            return "text đang rỗng".to_string();
+            return "text is empty".to_string();
         }
         let text = tab.module.document_full_text().unwrap_or_default();
         let count = text.matches(find).count();
         if count != 1 {
-            return format!("{find_key} khớp {count} chỗ, cần đúng 1; hãy chép dài hơn cho khớp");
+            return format!("{find_key} matches {count} places, exactly 1 required; copy a longer passage to match exactly");
         }
         self.ai.proposals.push(Proposal {
             tab: tab.id,
@@ -152,7 +154,23 @@ impl NexHostState {
             insert_before,
             result: None,
         });
-        "Đã đưa đề xuất cho người dùng duyệt, tài liệu chưa đổi".to_string()
+        // Chỉ khi người dùng đã bật quyền tự sửa trong Cài đặt AI mới áp dụng ngay;
+        // vẫn qua cùng đường kiểm tra ở trên và `apply_proposal` như khi bấm Áp dụng.
+        if self.ai.prompts.auto_edit {
+            let idx = self.ai.proposals.len() - 1;
+            self.ai.apply = Some(idx);
+            self.apply_proposal();
+            return match self.ai.proposals.get(idx).and_then(|p| p.result.clone()) {
+                Some(Ok(())) => {
+                    "Edit applied automatically because the user enabled auto-edit; \
+                     it can be undone with Ctrl+Z and the file was not saved"
+                        .to_string()
+                }
+                Some(Err(e)) => format!("Auto-edit failed: {e}"),
+                None => "Proposal handed to the user for approval; the document has not changed".to_string(),
+            };
+        }
+        "Proposal handed to the user for approval; the document has not changed".to_string()
     }
 
     pub(super) fn apply_proposal(&mut self) {
@@ -191,9 +209,9 @@ impl NexHostState {
             .iter()
             .find(|t| Some(t.id) == wanted && allowed(t.id))
         else {
-            return "Tài liệu không được phép đọc hoặc đã đóng".to_string();
+            return "Document is not readable or has been closed".to_string();
         };
-        let unsupported = "Loại tài liệu này chưa hỗ trợ đọc";
+        let unsupported = "This document type cannot be read yet";
         let result = match name {
             "outline" => tab.module.document_outline(),
             "search" => {
@@ -208,12 +226,12 @@ impl NexHostState {
                 let total = text.chars().count();
                 let part: String = text.chars().skip(offset).take(CHUNK).collect();
                 let end = offset + part.chars().count();
-                return format!("[ký tự {offset}..{end} trên {total}]\n{part}");
+                return format!("[characters {offset}..{end} of {total}]\n{part}");
             }
-            _ => return "Công cụ không tồn tại".to_string(),
+            _ => return "Unknown tool".to_string(),
         };
         if result.is_empty() {
-            "Không có kết quả, hoặc loại tài liệu này chưa hỗ trợ".to_string()
+            "No results, or this document type is not supported".to_string()
         } else {
             result
         }
@@ -231,6 +249,7 @@ impl NexHostState {
         if !self.ai.all_tabs && self.ai.bound != Some(current) {
             self.ai.chat.clear();
             self.ai.proposals.clear();
+            self.ai.streaming.clear();
         }
         self.ai.bound = Some(current);
         self.ai.chat.push((true, prompt));
@@ -247,7 +266,10 @@ impl NexHostState {
         let mut system = SYSTEM.to_string();
         let custom = self.ai.prompts.instructions.trim();
         if !custom.is_empty() {
-            system = format!("{system}\nChỉ dẫn của người dùng: {custom}");
+            system = format!("{system}\nUser instructions: {custom}");
+        }
+        if self.ai.prompts.auto_edit {
+            system.push_str("\nAuto-edit is enabled by the user in settings: proposals that pass validation are applied immediately (undoable with Ctrl+Z, never saved automatically). Still propose only changes the user asked for, one at a time, and briefly say what you changed.");
         }
         let mut messages = vec![json!({"role": "system", "content": system})];
         let start = history_start(&self.ai.chat);
@@ -272,6 +294,7 @@ impl NexHostState {
             let event = receiver.try_recv();
             match event {
                 Ok(client::Event::Tool { name, args, reply }) => {
+                    self.ai.streaming.clear();
                     let result = if name == "propose_edit" {
                         self.propose_edit(&args, false)
                     } else if name == "propose_insert" {
@@ -281,7 +304,9 @@ impl NexHostState {
                     };
                     let _ = reply.send(result);
                 }
+                Ok(client::Event::Delta(text)) => self.ai.streaming.push_str(&text),
                 Ok(client::Event::Done(result)) => {
+                    self.ai.streaming.clear();
                     match result {
                         Ok(text) => self.ai.chat.push((false, text)),
                         Err(e) => self.ai.status = e,
@@ -289,7 +314,10 @@ impl NexHostState {
                     self.ai.pending = None;
                 }
                 Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => self.ai.pending = None,
+                Err(TryRecvError::Disconnected) => {
+                    self.ai.streaming.clear();
+                    self.ai.pending = None;
+                }
             }
         }
     }

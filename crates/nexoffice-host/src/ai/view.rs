@@ -94,19 +94,311 @@ fn icon_button(ui: &mut egui::Ui, st: &Style, icon: Icon, tip: &str) -> bool {
         .clicked()
 }
 
-fn header(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel, title: &str) {
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.set_max_width((ui.available_width() - 108.0).max(100.0));
-            ui.label(
-                RichText::new(st.txt("Hỏi tài liệu", "Ask this document"))
-                    .size(16.0)
-                    .strong()
-                    .color(st.pal.text_strong),
+#[derive(Clone, Copy)]
+enum CardIcon {
+    Analyze,
+    Check,
+    Translate,
+    Rewrite,
+}
+
+fn paint_card_icon(painter: &egui::Painter, c: egui::Pos2, icon: CardIcon, color: Color32) {
+    let stroke = Stroke::new(1.7, color);
+    match icon {
+        CardIcon::Analyze => {
+            painter.circle_stroke(c, 6.5, stroke);
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + 4.6, c.y + 4.6),
+                    egui::pos2(c.x + 8.6, c.y + 8.6),
+                ],
+                stroke,
             );
-            let name = RichText::new(title).size(SMALL).color(st.pal.text_muted);
-            ui.add(egui::Label::new(name).truncate());
+        }
+        CardIcon::Check => {
+            painter.circle_stroke(c, 8.0, stroke);
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - 4.2, c.y + 0.4),
+                    egui::pos2(c.x - 1.2, c.y + 3.6),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - 1.2, c.y + 3.6),
+                    egui::pos2(c.x + 4.6, c.y - 3.6),
+                ],
+                stroke,
+            );
+        }
+        CardIcon::Translate => {
+            painter.circle_stroke(c, 8.0, stroke);
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - 8.0, c.y),
+                    egui::pos2(c.x + 8.0, c.y),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, c.y - 8.0),
+                    egui::pos2(c.x, c.y + 8.0),
+                ],
+                stroke,
+            );
+        }
+        CardIcon::Rewrite => {
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - 8.0, c.y + 6.0),
+                    egui::pos2(c.x + 3.0, c.y - 5.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + 3.0, c.y - 5.0),
+                    egui::pos2(c.x + 6.0, c.y - 2.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + 6.0, c.y - 2.0),
+                    egui::pos2(c.x - 5.0, c.y + 9.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - 5.0, c.y + 9.0),
+                    egui::pos2(c.x - 8.0, c.y + 6.0),
+                ],
+                stroke,
+            );
+        }
+    }
+}
+
+fn kind_badge(kind: ModuleKind, path: Option<&std::path::Path>) -> String {
+    if let Some(ext) = path
+        .and_then(|p| p.extension())
+        .and_then(|e| e.to_str())
+        .filter(|e| !e.is_empty())
+    {
+        return ext.to_uppercase();
+    }
+    match kind {
+        ModuleKind::Word => "WORD",
+        ModuleKind::Sheet => "SHEET",
+        ModuleKind::Deck => "DECK",
+        ModuleKind::Pdf => "PDF",
+    }
+    .to_string()
+}
+
+/// Thẻ tài liệu đang mở ở đầu panel: tên tệp, trạng thái và huy hiệu định dạng.
+fn document_card(
+    ui: &mut egui::Ui,
+    st: &Style,
+    title: &str,
+    kind: ModuleKind,
+    path: Option<&std::path::Path>,
+    dirty: bool,
+    has_doc: bool,
+) {
+    Frame::new()
+        .fill(st.pal.card_bg)
+        .stroke(Stroke::new(1.0, st.pal.border))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(st.txt("Tài liệu hiện tại", "Current document"))
+                        .size(13.0)
+                        .strong()
+                        .color(st.pal.text_strong),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    Frame::new()
+                        .fill(st.pal.seg_bg)
+                        .corner_radius(CornerRadius::same(6))
+                        .inner_margin(Margin::symmetric(6, 2))
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(kind_badge(kind, path))
+                                    .size(10.0)
+                                    .strong()
+                                    .color(st.pal.text_muted),
+                            );
+                        });
+                });
+            });
+            ui.add_space(10.0);
+            ui.horizontal_top(|ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(16.0, 20.0), egui::Sense::hover());
+                let painter = ui.painter();
+                let line = Stroke::new(1.4, st.pal.text_muted);
+                painter.rect_stroke(
+                    rect,
+                    CornerRadius::same(3),
+                    line,
+                    egui::StrokeKind::Middle,
+                );
+                painter.line_segment(
+                    [
+                        egui::pos2(rect.right() - 6.0, rect.top()),
+                        egui::pos2(rect.right() - 6.0, rect.top() + 6.0),
+                    ],
+                    line,
+                );
+                painter.line_segment(
+                    [
+                        egui::pos2(rect.right() - 6.0, rect.top() + 6.0),
+                        egui::pos2(rect.right(), rect.top() + 6.0),
+                    ],
+                    line,
+                );
+                painter.line_segment(
+                    [
+                        egui::pos2(rect.left() + 3.0, rect.top() + 11.0),
+                        egui::pos2(rect.right() - 3.0, rect.top() + 11.0),
+                    ],
+                    line,
+                );
+                painter.line_segment(
+                    [
+                        egui::pos2(rect.left() + 3.0, rect.top() + 15.0),
+                        egui::pos2(rect.right() - 4.0, rect.top() + 15.0),
+                    ],
+                    line,
+                );
+                ui.add_space(2.0);
+                ui.vertical(|ui| {
+                    let name = if has_doc && !title.is_empty() {
+                        title.to_string()
+                    } else {
+                        st.txt("Chưa có tài liệu", "No document").to_string()
+                    };
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(name)
+                                .size(14.0)
+                                .strong()
+                                .color(st.pal.text_strong),
+                        )
+                        .truncate(),
+                    );
+                    let sub = if !has_doc {
+                        st.txt("Chưa mở tài liệu nào", "No document open").to_string()
+                    } else if dirty {
+                        st.txt("Chưa lưu thay đổi", "Unsaved changes").to_string()
+                    } else if let Some(p) = path {
+                        p.display().to_string()
+                    } else {
+                        st.txt("Tài liệu mới chưa lưu", "New unsaved document").to_string()
+                    };
+                    ui.add(
+                        egui::Label::new(RichText::new(sub).size(11.0).color(st.pal.text_muted))
+                            .truncate(),
+                    );
+                });
+                if has_doc {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        let (rect, _) = ui.allocate_exact_size(
+                            egui::vec2(18.0, 18.0),
+                            egui::Sense::hover(),
+                        );
+                        let c = rect.center();
+                        let ok = Stroke::new(1.6, st.pal.ok_text);
+                        ui.painter().circle_stroke(c, 8.0, ok);
+                        ui.painter().line_segment(
+                            [
+                                egui::pos2(c.x - 4.2, c.y + 0.4),
+                                egui::pos2(c.x - 1.2, c.y + 3.6),
+                            ],
+                            ok,
+                        );
+                        ui.painter().line_segment(
+                            [
+                                egui::pos2(c.x - 1.2, c.y + 3.6),
+                                egui::pos2(c.x + 4.6, c.y - 3.6),
+                            ],
+                            ok,
+                        );
+                    });
+                }
+            });
         });
+}
+
+fn header(
+    ui: &mut egui::Ui,
+    st: &Style,
+    ai: &mut AiPanel,
+    title: &str,
+    kind: ModuleKind,
+    path: Option<&std::path::Path>,
+    dirty: bool,
+    has_doc: bool,
+) {
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
+        let painter = ui.painter();
+        painter.rect_filled(rect, CornerRadius::same(7), st.accent);
+        let c = rect.center();
+        let sparkle = Stroke::new(1.6, Color32::WHITE);
+        painter.line_segment(
+            [egui::pos2(c.x, c.y - 6.0), egui::pos2(c.x, c.y + 6.0)],
+            sparkle,
+        );
+        painter.line_segment(
+            [egui::pos2(c.x - 6.0, c.y), egui::pos2(c.x + 6.0, c.y)],
+            sparkle,
+        );
+        painter.line_segment(
+            [egui::pos2(c.x - 4.0, c.y - 4.0), egui::pos2(c.x + 4.0, c.y + 4.0)],
+            sparkle,
+        );
+        painter.line_segment(
+            [egui::pos2(c.x - 4.0, c.y + 4.0), egui::pos2(c.x + 4.0, c.y - 4.0)],
+            sparkle,
+        );
+        ui.add_space(2.0);
+        ui.label(
+            RichText::new("NexOffice AI")
+                .size(15.0)
+                .strong()
+                .color(st.pal.text_strong),
+        );
+        let (word, fill, border_c, fg) = if ai.connected() {
+            (
+                "Online",
+                st.pal.ok_bg,
+                st.pal.ok_border,
+                st.pal.ok_text,
+            )
+        } else {
+            (
+                st.txt("Ngoại tuyến", "Offline"),
+                st.pal.seg_bg,
+                st.pal.border,
+                st.pal.text_muted,
+            )
+        };
+        Frame::new()
+            .fill(fill)
+            .stroke(Stroke::new(1.0, border_c))
+            .corner_radius(CornerRadius::same(7))
+            .inner_margin(Margin::symmetric(7, 2))
+            .show(ui, |ui| {
+                ui.label(RichText::new(word).size(10.0).strong().color(fg));
+            });
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
             if icon_button(ui, st, Icon::Close, st.txt("Đóng", "Close")) {
                 ai.open = false;
@@ -118,10 +410,13 @@ fn header(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel, title: &str) {
                 ai.chat.clear();
                 ai.proposals.clear();
                 ai.pending = None;
+                ai.streaming.clear();
                 ai.status.clear();
             }
         });
     });
+    ui.add_space(10.0);
+    document_card(ui, st, title, kind, path, dirty, has_doc);
     ui.add_space(6.0);
 }
 
@@ -178,6 +473,7 @@ fn composer(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel) -> bool {
                     if ui.add_enabled(busy || ready, button).clicked() {
                         if busy {
                             ai.pending = None;
+                            ai.streaming.clear();
                         } else {
                             send = true;
                         }
@@ -203,18 +499,86 @@ fn composer(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel) -> bool {
     send && ready
 }
 
+/// Thẻ gợi ý bấm được: biểu tượng vẽ tay ở góc trên trái, tiêu đề và mô tả bên dưới.
+fn suggestion_card(
+    ui: &mut egui::Ui,
+    st: &Style,
+    icon: CardIcon,
+    title: &str,
+    sub: &str,
+    width: f32,
+) -> bool {
+    let (rect, resp) =
+        ui.allocate_exact_size(egui::vec2(width, 96.0), egui::Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        painter.rect_filled(
+            rect,
+            CornerRadius::same(12),
+            if resp.hovered() {
+                st.pal.card_hover
+            } else {
+                st.pal.card_bg
+            },
+        );
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(12),
+            Stroke::new(1.0, st.pal.border),
+            egui::StrokeKind::Middle,
+        );
+        paint_card_icon(
+            &painter,
+            egui::pos2(rect.left() + 21.0, rect.top() + 21.0),
+            icon,
+            st.accent,
+        );
+        // Vẽ chữ bằng painter thay vì Ui con: Ui con sẽ kéo con trỏ của hàng ngang lùi lại theo bề rộng nội dung.
+        let max_w = (rect.width() - 24.0).max(20.0);
+        let mut title_job = egui::text::LayoutJob::simple_singleline(
+            title.to_owned(),
+            egui::FontId::proportional(14.0),
+            st.pal.text_strong,
+        );
+        title_job.wrap.max_width = max_w;
+        title_job.wrap.max_rows = 1;
+        title_job.wrap.overflow_character = Some('…');
+        let title_galley = painter.layout_job(title_job);
+        painter.galley(
+            egui::pos2(rect.left() + 12.0, rect.top() + 34.0),
+            title_galley,
+            st.pal.text_strong,
+        );
+        let mut sub_job = egui::text::LayoutJob::simple_singleline(
+            sub.to_owned(),
+            egui::FontId::proportional(SMALL),
+            st.pal.text_muted,
+        );
+        sub_job.wrap.max_width = max_w;
+        sub_job.wrap.max_rows = 2;
+        sub_job.wrap.overflow_character = Some('…');
+        let sub_galley = painter.layout_job(sub_job);
+        painter.galley(
+            egui::pos2(rect.left() + 12.0, rect.top() + 56.0),
+            sub_galley,
+            st.pal.text_muted,
+        );
+    }
+    resp.clicked()
+}
+
 /// Trả về `true` khi người dùng chọn một gợi ý.
 fn empty_state(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel) -> bool {
-    ui.add_space(28.0);
+    ui.add_space(20.0);
     let connected = ai.connected();
-    let heading = if connected {
-        st.txt("Bạn cần gì ở tài liệu này?", "What do you need?")
-    } else {
-        st.txt("Kết nối một model để bắt đầu", "Connect a model to start")
-    };
-    ui.label(RichText::new(heading).size(18.0).color(st.pal.text_strong));
-    ui.add_space(12.0);
     if !connected {
+        ui.label(
+            RichText::new(st.txt("Kết nối một model để bắt đầu", "Connect a model to start"))
+                .size(18.0)
+                .color(st.pal.text_strong),
+        );
+        ui.add_space(12.0);
         let help = st.txt(
             "Chọn nhà cung cấp, dán API key rồi chọn model.",
             "Pick a provider, paste an API key, then choose a model.",
@@ -226,24 +590,70 @@ fn empty_state(ui: &mut egui::Ui, st: &Style, ai: &mut AiPanel) -> bool {
         }
         return false;
     }
+    ui.label(
+        RichText::new(st.txt("Xin chào!", "Hello!"))
+            .size(20.0)
+            .strong()
+            .color(st.pal.text_strong),
+    );
+    ui.add_space(4.0);
+    ui.label(
+        RichText::new(
+            st.txt(
+                "Mình có thể giúp bạn làm việc với tài liệu này.",
+                "I can help you work with this document.",
+            ),
+        )
+        .size(BODY)
+        .color(st.pal.text),
+    );
+    ui.add_space(14.0);
+    let cards: [(CardIcon, (&str, &str), (&str, &str), (&str, &str)); 4] = [
+        (
+            CardIcon::Analyze,
+            ("Phân tích", "Analyze"),
+            ("Hiểu nội dung tài liệu", "Understand the content"),
+            ("Tóm tắt các ý chính", "Summarize the key points"),
+        ),
+        (
+            CardIcon::Check,
+            ("Kiểm tra", "Review"),
+            ("Lỗi và định dạng", "Errors and formatting"),
+            ("Soát lỗi chính tả", "Check spelling"),
+        ),
+        (
+            CardIcon::Translate,
+            ("Dịch thuật", "Translate"),
+            ("Đa ngôn ngữ", "Multiple languages"),
+            ("Dịch sang tiếng Anh", "Translate to Vietnamese"),
+        ),
+        (
+            CardIcon::Rewrite,
+            ("Viết lại", "Rewrite"),
+            ("Cải thiện nội dung", "Improve the content"),
+            ("Viết lại đoạn văn cho rõ ràng hơn", "Rewrite the passage to make it clearer"),
+        ),
+    ];
     let mut picked = false;
-    for (vi, en) in [
-        ("Tóm tắt các ý chính", "Summarize the key points"),
-        ("Liệt kê việc cần làm và hạn", "List tasks and deadlines"),
-        ("Soát lỗi chính tả", "Check spelling"),
-        ("Dịch sang tiếng Anh", "Translate to Vietnamese"),
-    ] {
-        let label = st.txt(vi, en);
-        let button = egui::Button::new(RichText::new(label).size(BODY).color(st.pal.text))
-            .fill(st.pal.card_bg)
-            .stroke(Stroke::new(1.0, st.pal.border))
-            .corner_radius(CornerRadius::same(8))
-            .right_text("")
-            .min_size(egui::vec2(ui.available_width(), 36.0));
-        if ui.add(button).clicked() {
-            ai.input = label.to_string();
-            picked = true;
-        }
+    for pair in cards.chunks(2) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let width = (ui.available_width() - 8.0) / 2.0;
+            for &(icon, title, sub, prompt) in pair {
+                if suggestion_card(
+                    ui,
+                    st,
+                    icon,
+                    st.txt(title.0, title.1),
+                    st.txt(sub.0, sub.1),
+                    width,
+                ) {
+                    ai.input = st.txt(prompt.0, prompt.1).to_string();
+                    picked = true;
+                }
+            }
+        });
+        ui.add_space(8.0);
     }
     for (name, prompt) in &ai.prompts.templates {
         if name.is_empty() || prompt.is_empty() {
@@ -347,6 +757,11 @@ impl NexHostState {
         let tab = self.tabs.get(self.active_index);
         let title = tab.map_or_else(String::new, |t| t.module.title().to_string());
         let kind = tab.map_or(ModuleKind::Word, |t| t.module.kind());
+        let path = tab
+            .and_then(|t| t.module.file_path())
+            .map(|p| p.to_path_buf());
+        let dirty = tab.map_or(false, |t| t.module.is_dirty());
+        let has_doc = tab.is_some();
         let st = Style {
             pal: Palette::of(ui.visuals().dark_mode),
             accent: accent(kind),
@@ -362,11 +777,35 @@ impl NexHostState {
             .min_size(320.0)
             .show(ui, |ui| {
                 let ai = &mut self.ai;
-                header(ui, &st, ai, &title);
+                header(ui, &st, ai, &title, kind, path.as_deref(), dirty, has_doc);
                 egui::Panel::bottom("nexoffice_ai_composer")
                     .frame(Frame::NONE)
                     .show_separator_line(false)
                     .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(st.txt("Trò chuyện", "Conversation"))
+                                    .size(13.0)
+                                    .strong()
+                                    .color(st.pal.text_strong),
+                            );
+                            ui.with_layout(
+                                Layout::right_to_left(Align::Center),
+                                |ui| {
+                                    ui.label(
+                                        RichText::new(
+                                            st.txt(
+                                                "Ngữ cảnh: tài liệu hiện tại",
+                                                "Context: current document",
+                                            ),
+                                        )
+                                        .size(SMALL)
+                                        .color(st.pal.text_muted),
+                                    );
+                                },
+                            );
+                        });
+                        ui.add_space(4.0);
                         if !ai.status.is_empty() {
                             let error = RichText::new(&ai.status).color(st.pal.err_text);
                             ui.add(egui::Label::new(error).wrap());
@@ -382,6 +821,10 @@ impl NexHostState {
                         } else {
                             conversation(ui, &st, ai);
                             proposals(ui, &st, ai);
+                            if !ai.streaming.is_empty() {
+                                ui.add_space(14.0);
+                                answer(ui, &st, &ai.streaming);
+                            }
                         }
                         ui.add_space(8.0);
                     });

@@ -4,6 +4,7 @@ mod prefs;
 mod print;
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -237,6 +238,75 @@ impl SheetModule {
         self.title = self.app.current_title();
         self.path = self.app.current_path().map(PathBuf::from);
     }
+
+    fn active_workbook(&self) -> Option<std::sync::Arc<gridcraft_engine::model::Workbook>> {
+        self.app.session.active().map(|doc| doc.wb.clone())
+    }
+
+    /// Ô không rỗng của một sheet theo thứ tự hàng-cột, kèm giá trị hiển thị đã gộp
+    /// khoảng trắng trong ô thành một dòng để một ô luôn nằm trọn trong một dòng đọc.
+    fn sheet_entries(
+        sheet: &gridcraft_engine::model::Sheet,
+    ) -> BTreeMap<gridcraft_engine::core::CellRef, String> {
+        let mut entries = BTreeMap::new();
+        for (addr, _) in sheet.cells.iter() {
+            let text = sheet.value(addr).display().replace(['\n', '\r', '\t'], " ");
+            if !text.is_empty() {
+                entries.insert(addr, text);
+            }
+        }
+        for (addr, value) in &sheet.spill {
+            entries
+                .entry(*addr)
+                .or_insert_with(|| value.display().replace(['\n', '\r', '\t'], " "));
+        }
+        entries.retain(|_, text| !text.is_empty());
+        entries
+    }
+
+    /// Mỗi dòng một hàng: các ô `A1=giá trị` nối bằng tab, giữ nguyên địa chỉ ô thưa.
+    fn sheet_lines(
+        entries: &BTreeMap<gridcraft_engine::core::CellRef, String>,
+    ) -> Vec<String> {
+        let mut lines = Vec::new();
+        let mut row: Option<u32> = None;
+        let mut parts: Vec<String> = Vec::new();
+        for (addr, text) in entries {
+            if row != Some(addr.row) {
+                if !parts.is_empty() {
+                    lines.push(parts.join("\t"));
+                    parts.clear();
+                }
+                row = Some(addr.row);
+            }
+            parts.push(format!("{}={text}", addr.a1()));
+        }
+        if !parts.is_empty() {
+            lines.push(parts.join("\t"));
+        }
+        lines
+    }
+
+    /// Toàn bộ workbook dạng văn bản: mỗi sheet có dữ liệu mở đầu bằng `[Sheet: tên]`.
+    fn workbook_text(&self) -> String {
+        let Some(wb) = self.active_workbook() else {
+            return String::new();
+        };
+        let mut sections = Vec::new();
+        for sheet in &wb.sheets {
+            let entries = Self::sheet_entries(sheet);
+            if entries.is_empty() {
+                continue;
+            }
+            let mut section = format!("[Sheet: {}]", sheet.name);
+            for line in Self::sheet_lines(&entries) {
+                section.push('\n');
+                section.push_str(&line);
+            }
+            sections.push(section);
+        }
+        sections.join("\n")
+    }
 }
 
 fn map_save_result(result: Result<bool, String>) -> SaveOutcome {
@@ -295,6 +365,75 @@ impl NexDocumentModule for SheetModule {
             Ok(_) => SaveOutcome::Saved,
             Err(e) => SaveOutcome::Failed(e),
         }
+    }
+    fn document_text_hint(&self) -> Option<String> {
+        let text = self.workbook_text();
+        if text.is_empty() {
+            None
+        } else {
+            Some(text.chars().take(8000).collect())
+        }
+    }
+    fn document_full_text(&self) -> Option<String> {
+        let text = self.workbook_text();
+        (!text.is_empty()).then_some(text)
+    }
+    fn document_outline(&self) -> String {
+        let Some(wb) = self.active_workbook() else {
+            return String::new();
+        };
+        let active = wb.active_sheet();
+        let mut lines = Vec::new();
+        for (idx, sheet) in wb.sheets.iter().enumerate() {
+            if lines.len() >= 60 {
+                break;
+            }
+            let mut line = format!("S{idx}: {}", sheet.name);
+            if idx == active {
+                line.push_str(" *");
+            }
+            if let Some(range) = sheet.used_range() {
+                line.push_str(&format!(" [{}]", range.a1()));
+            }
+            let entries = Self::sheet_entries(sheet);
+            if let Some(first) = Self::sheet_lines(&entries).into_iter().next() {
+                line.push(' ');
+                line.push_str(&first);
+            }
+            lines.push(line);
+        }
+        lines.join("\n")
+    }
+    fn search_active(&self, query: &str) -> String {
+        let needle: Vec<char> = query.trim().to_lowercase().chars().collect();
+        if needle.is_empty() {
+            return String::new();
+        }
+        let Some(wb) = self.active_workbook() else {
+            return String::new();
+        };
+        let mut hits = Vec::new();
+        let mut total = 0usize;
+        'outer: for sheet in &wb.sheets {
+            for (addr, text) in Self::sheet_entries(sheet) {
+                let lower: Vec<char> = text.chars().flat_map(|c| c.to_lowercase()).collect();
+                let Some(pos) = lower
+                    .windows(needle.len())
+                    .position(|w| w == needle.as_slice())
+                else {
+                    continue;
+                };
+                let start = pos.saturating_sub(60);
+                let excerpt: String = text.chars().skip(start).take(200).collect();
+                let line = format!("{}!{}: {}", sheet.name, addr.a1(), excerpt);
+                total += line.chars().count();
+                hits.push(line);
+                if hits.len() >= 20 || total >= 8000 {
+                    break 'outer;
+                }
+            }
+        }
+        hits.join("\n")
     }
     fn save_pending(&self) -> bool {
         self.app.save_pending()
@@ -409,6 +548,39 @@ mod tests {
                 .display(),
             "42"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn document_text_outline_and_search_cover_csv_cells() -> Result<(), String> {
+        let dir = TempDir::new("nexoffice-sheet-ai-read")?;
+        let csv_path = dir.join("sales.csv");
+        std::fs::write(&csv_path, "Item,Amount\nApples,42\nBananas,7\n")
+            .map_err(|e| e.to_string())?;
+
+        let module = SheetModule::open(&csv_path, Services::default())?;
+        let hint = module
+            .document_text_hint()
+            .ok_or_else(|| "missing text hint".to_string())?;
+        assert!(hint.contains("Apples") && hint.contains("Amount"), "{hint}");
+        let full = module
+            .document_full_text()
+            .ok_or_else(|| "missing full text".to_string())?;
+        assert!(full.contains("B2=42"), "{full}");
+        let outline = module.document_outline();
+        assert!(
+            outline.contains("S0:") && outline.contains("A1:B3"),
+            "{outline}"
+        );
+        let hits = module.search_active("apples");
+        assert!(hits.contains("A2") && hits.contains("Apples"), "{hits}");
+        assert!(module.search_active("").is_empty());
+
+        let blank = SheetModule::new_blank(Services::default());
+        assert!(blank.document_text_hint().is_none());
+        assert!(blank.document_full_text().is_none());
+        assert!(blank.document_outline().contains("S0:"));
+        assert!(blank.search_active("x").is_empty());
         Ok(())
     }
 

@@ -106,8 +106,8 @@ trên cửa sổ đang mở, undo khôi phục đúng, nhật ký kiểm duyệt
 - [x] Chốt hướng: MCP trước, panel sau; panel không làm đợt đầu.
 - [x] Nhật ký thao tác MCP + công tắc tắt (đã push `161b85c`).
 - [x] Xuất PDF một chạm từ Command Palette (đã push `7633afb`).
-- [~] Giai đoạn 1: pipe hai chiều + `host.active_document`/`host.read_active` đã nối xong; `active_outline`/`search_active` (tìm theo đoạn, không đọc hết) đã chạy cho **Word**. Còn thiếu text hint + outline + search cho Sheet/Deck/PDF (API đọc giá trị ô/text shape/text layer của từng upstream chưa có đường ngắn sạch từ adapter; có thể cần accessor nhỏ qua patch upstream).
+- [~] Giai đoạn 1: pipe hai chiều + `host.active_document`/`host.read_active` đã nối xong; `active_outline`/`search_active` (tìm theo đoạn, không đọc hết) đã chạy cho **Word và Sheet** (Sheet: text hint/full text theo từng hàng `A1=value` dưới đầu `[Sheet: name]`, outline theo sheet + vùng dùng, search theo giá trị ô). Còn thiếu cho Deck/PDF (API đọc text shape/text layer của từng upstream chưa có đường ngắn sạch từ adapter; có thể cần accessor nhỏ qua patch upstream).
 - [ ] Giai đoạn 2: `host.apply_edit` trên tài liệu đang mở.
 - [ ] Giai đoạn 3: panel chat nhúng (chờ quyết định nới rule outbound).
 
-- [~] Giai đoạn 3 (làm trước theo quyết định của chủ dự án): panel hỏi đáp chỉ đọc trong GUI, đọc được Word. Chưa có: sửa tài liệu, streaming, Sheet/Deck/PDF.
+- [~] Giai đoạn 3 (làm trước theo quyết định của chủ dự án): panel trong GUI đã nối thật (không còn chỉ đọc): đọc được Word và Sheet, câu trả lời streaming từng đoạn, và đề xuất sửa/chèn Word chờ người dùng bấm Áp dụng — hoặc tự áp dụng ngay khi người dùng bật quyền "Tự động sửa tài liệu" trong Cài đặt AI (mặc định tắt; vẫn kiểm tra khớp đúng một chỗ, hoàn tác bằng Ctrl+Z, không tự lưu tệp). Chưa có: sửa Sheet, và đọc/sửa Deck/PDF.

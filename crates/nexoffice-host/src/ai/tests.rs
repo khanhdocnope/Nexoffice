@@ -21,7 +21,7 @@ fn only_https_or_localhost() {
 fn closed_or_unlisted_documents_are_refused() {
     let host = NexHostState::default();
     let answer = host.run_ai_tool("read", &json!({"doc": 7}));
-    assert!(answer.contains("không được phép"));
+    assert!(answer.contains("not readable"));
 }
 
 /// Máy chủ giả: lượt 1 gọi công cụ, lượt 2 trả lời.
@@ -31,10 +31,22 @@ fn tool_round_trip_against_local_server() {
     let port = listener.local_addr().unwrap().port();
     let server = std::thread::spawn(move || {
         let replies = [
-            json!({"choices": [{"message": {"role": "assistant", "content": null, "tool_calls": [
-                {"id": "c1", "type": "function",
-                 "function": {"name": "search", "arguments": "{\"query\":\"x\"}"}}]}}]}),
-            json!({"choices": [{"message": {"role": "assistant", "content": "xong"}}]}),
+            concat!(
+                r#"data: {"choices":[{"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"search","arguments":"{\"query\":"}}]},"finish_reason":null}]}"#,
+                "\n",
+                r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"x\"}"}}]},"finish_reason":"tool_calls"}]}"#,
+                "\n\n",
+                "data: [DONE]\n\n",
+            )
+            .to_string(),
+            concat!(
+                r#"data: {"choices":[{"delta":{"content":"xon"},"finish_reason":null}]}"#,
+                "\n",
+                r#"data: {"choices":[{"delta":{"content":"g"},"finish_reason":"stop"}]}"#,
+                "\n\n",
+                "data: [DONE]\n\n",
+            )
+            .to_string(),
         ];
         let mut bodies = Vec::new();
         for reply in replies {
@@ -62,7 +74,7 @@ fn tool_round_trip_against_local_server() {
             let body = reply.to_string();
             write!(
                 socket,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             )
             .unwrap();
@@ -83,18 +95,36 @@ fn tool_round_trip_against_local_server() {
         || {},
     );
     let mut answer = None;
+    let mut streamed = String::new();
     for event in receiver {
         match event {
             Event::Tool { name, reply, .. } => {
                 assert_eq!(name, "search");
                 reply.send("P3: kết quả".into()).unwrap();
             }
+            Event::Delta(text) => streamed.push_str(&text),
             Event::Done(result) => answer = Some(result),
         }
     }
     assert_eq!(answer, Some(Ok("xong".to_string())));
+    assert_eq!(streamed, "xong");
     let bodies = server.join().unwrap();
+    assert!(bodies[0].contains("\"stream\":true"));
     assert!(bodies[1].contains("P3: kết quả"));
+}
+
+#[test]
+fn auto_edit_defaults_off_and_roundtrips() {
+    let dir =
+        std::env::temp_dir().join(format!("nexoffice-ai-prompts-test-{}", std::process::id()));
+    assert!(!super::store::load_prompts(&dir).auto_edit);
+    let on = super::store::Prompts {
+        auto_edit: true,
+        ..Default::default()
+    };
+    super::store::save_prompts(&dir, &on).unwrap();
+    assert!(super::store::load_prompts(&dir).auto_edit);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

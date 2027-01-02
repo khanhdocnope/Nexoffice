@@ -112,6 +112,8 @@ pub(crate) struct Prompts {
     pub instructions: String,
     /// `(tên, nội dung)`
     pub templates: Vec<(String, String)>,
+    /// Người dùng đã cho phép áp dụng đề xuất sửa ngay khi AI đề xuất (mặc định tắt).
+    pub auto_edit: bool,
 }
 
 impl Default for Prompts {
@@ -120,6 +122,7 @@ impl Default for Prompts {
             level: 1,
             instructions: String::new(),
             templates: Vec::new(),
+            auto_edit: false,
         }
     }
 }
@@ -140,6 +143,7 @@ pub(crate) fn load_prompts(dir: &Path) -> Prompts {
             .as_array()
             .map(|list| list.iter().map(|t| (text(&t[0]), text(&t[1]))).collect())
             .unwrap_or_default(),
+        auto_edit: value["auto_edit"].as_bool().unwrap_or(false),
     }
 }
 
@@ -149,6 +153,7 @@ pub(crate) fn save_prompts(dir: &Path, prompts: &Prompts) -> std::io::Result<()>
         "output": OUTPUT_LEVELS[prompts.level].0,
         "instructions": prompts.instructions,
         "templates": prompts.templates,
+        "auto_edit": prompts.auto_edit,
     });
     std::fs::write(dir.join("ai-prompts.json"), value.to_string())
 }
