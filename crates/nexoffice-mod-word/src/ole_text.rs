@@ -151,6 +151,8 @@ fn balanced_from(bytes: &[u8], from: usize) -> Option<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
     use wordcraft_doc::graphic::EmbeddedRef;
 
